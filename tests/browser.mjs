@@ -1,0 +1,127 @@
+import { chromium } from "@playwright/test";
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+const base = process.env.DOGI_TEST_URL || "http://127.0.0.1:4173";
+if (!["localhost", "127.0.0.1"].includes(new URL(base).hostname))
+  throw Error("Local sandbox required");
+await mkdir("test-results", { recursive: true });
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH || undefined,
+  args: ["--enable-unsafe-swiftshader"],
+});
+try {
+  for (const width of [1440, 390, 320]) {
+    const mobile = width < 700,
+      ctx = await browser.newContext({
+        viewport: { width, height: mobile ? 844 : 900 },
+        deviceScaleFactor: 1,
+        isMobile: mobile,
+        hasTouch: mobile,
+        reducedMotion: width === 320 ? "reduce" : "no-preference",
+      }),
+      p = await ctx.newPage();
+    const errors = [];
+    p.on("pageerror", (e) => errors.push(e.message));
+    const session = await ctx.newCDPSession(p);
+    if (width === 390) {
+      await session.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+      await session.send("Network.enable");
+      await session.send("Network.emulateNetworkConditions", {
+        offline: false,
+        latency: 100,
+        downloadThroughput: 1400000 / 8,
+        uploadThroughput: 750000 / 8,
+      });
+    }
+    await p.addInitScript(() => {
+      window.metrics = { cls: 0 };
+      for (const type of [
+        "largest-contentful-paint",
+        "layout-shift",
+        "event",
+      ]) {
+        if (!PerformanceObserver.supportedEntryTypes.includes(type)) continue;
+        new PerformanceObserver((list) => {
+          for (const e of list.getEntries()) {
+            if (type === "largest-contentful-paint")
+              window.metrics.lcp = e.startTime;
+            if (type === "layout-shift" && !e.hadRecentInput)
+              window.metrics.cls += e.value;
+            if (type === "event" && e.interactionId)
+              window.metrics.maxInteraction = Math.max(
+                window.metrics.maxInteraction || 0,
+                e.duration,
+              );
+          }
+        }).observe({ type, buffered: true, durationThreshold: 16 });
+      }
+    });
+    await p.goto(base + "/?utm_source=instagram");
+    await p.evaluate(() => document.fonts.ready);
+    await p
+      .locator(".stage:visible .tube-img")
+      .first()
+      .evaluate((im) => im.decode());
+    assert.equal(await p.locator(".stage:visible").count(), mobile ? 1 : 3);
+    assert.ok(
+      await p.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await p.screenshot({ path: "test-results/home-" + width + ".png" });
+    const initialMetrics = await p.evaluate(() => ({ ...window.metrics }));
+    if (mobile) {
+      await p.locator(".mobile-picker").getByText("dogi.02").click();
+    }
+    await p.locator(".piece-1 .stage").click();
+    await p.getByRole("heading", { name: "dogi.02", exact: true }).waitFor();
+    if (!mobile) {
+      await p.locator(".model-ready").waitFor();
+      await p.waitForTimeout(1700);
+      await p.screenshot({ path: "test-results/unpack.png" });
+    }
+    if (width === 320) assert.equal(await p.locator("canvas").count(), 0);
+    await p.getByRole("button", { name: "В корзину", exact: true }).click();
+    await p.getByRole("button", { name: "Увеличить dogi.02" }).click();
+    await p.getByRole("button", { name: "Уменьшить dogi.02" }).click();
+    await p.getByRole("button", { name: "Закрыть", exact: true }).click();
+    await p.reload();
+    await p.locator(".cart-button").click();
+    assert.ok((await p.locator(".bag-line").innerText()).includes("dogi.02"));
+    if (width === 390) {
+      await p.getByRole("button", { name: "Оформить заказ" }).click();
+      for (const [name, value] of Object.entries({
+        name: "Тест",
+        phone: "+70000000000",
+        email: "test@example.invalid",
+        pet: "Тест",
+        city: "Тест",
+      }))
+        await p.locator('input[name="' + name + '"]').fill(value);
+      await p.locator("select").selectOption("sandbox-center");
+      await p.locator("input[type=checkbox]").check();
+      await p.getByRole("button", { name: "Подтвердить заказ" }).click();
+      await p
+        .getByRole("button", { name: "Проверить успешную оплату" })
+        .click();
+      await p
+        .getByRole("heading", { name: /Тестовая оплата подтверждена/ })
+        .waitFor();
+      await p.reload();
+      await p.locator(".cart-button").click();
+      await p
+        .getByRole("heading", { name: /Тестовая оплата подтверждена/ })
+        .waitFor();
+    }
+    await p.getByRole("button", { name: "Закрыть", exact: true }).click();
+    await p.getByRole("button", { name: "Вся коллекция" }).click();
+    await p.getByRole("link", { name: "Сравнить боксы" }).click();
+    await p.locator("#delivery summary").first().click();
+    assert.equal(await p.locator("#delivery details[open]").count(), 1);
+    assert.deepEqual(errors, []);
+    console.log(width + "px: passed; cold load", initialMetrics);
+    await ctx.close();
+  }
+} finally {
+  await browser.close();
+}
