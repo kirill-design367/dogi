@@ -33,7 +33,14 @@ else
   mkdir -p "$src" "$doc/dogi-builds"
   tar xzf "$pkg/site.tgz" -C "$src"
   "$php" -r 'exit(PHP_VERSION_ID>=80300 && extension_loaded("pdo_mysql") && extension_loaded("sodium") ? 0 : 1);'
-  "$php" "$src/server/hosting-config.php" "$private" "$pkg/db.json" "$src/server/local.php"
+  if [[ -s "$pkg/db.json" ]]; then
+    "$php" "$src/server/hosting-config.php" "$private" "$pkg/db.json" "$src/server/local.php"
+  elif [[ -n $active && -s "$private/releases/$active/server/local.php" ]]; then
+    install -m 600 "$private/releases/$active/server/local.php" "$src/server/local.php"
+  else
+    echo 'Не найдена конфигурация работающего магазина.' >&2
+    exit 1
+  fi
   "$php" "$src/server/migrate.php"
   if [[ -d $doc/dogi-builds/$id ]]; then
     [[ $(cat "$doc/dogi-builds/$id/revision.txt") == "$id" ]] || exit 1

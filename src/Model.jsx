@@ -1,258 +1,324 @@
-import React, { useEffect, useRef } from "react";
+import React, {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { Canvas, useLoader, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import gsap from "gsap";
 
-function paperTexture() {
-  const c = document.createElement("canvas");
-  c.width = 1024;
-  c.height = 512;
-  const ctx = c.getContext("2d"),
-    im = ctx.createImageData(c.width, c.height);
-  for (let i = 0; i < im.data.length; i += 4) {
-    const n = (Math.random() - 0.5) * 26;
-    im.data[i] = 192 + n;
-    im.data[i + 1] = 147 + n;
-    im.data[i + 2] = 98 + n;
-    im.data[i + 3] = 255;
-  }
-  ctx.putImageData(im, 0, 0);
-  return c;
-}
-// Curve the faces of a sealed pouch so a packet has volume at its centre and thin seams.
 function pouchGeometry() {
-  const geometry = new THREE.BoxGeometry(0.54, 1.06, 0.055, 12, 18, 1);
-  const pos = geometry.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i),
-      y = pos.getY(i),
-      z = pos.getZ(i);
+  const geo = new THREE.BoxGeometry(0.44, 0.86, 0.055, 10, 12, 1);
+  const points = geo.attributes.position;
+  for (let i = 0; i < points.count; i++) {
+    const x = points.getX(i),
+      y = points.getY(i),
+      z = points.getZ(i);
     const fullness =
-      Math.max(0, 1 - (x / 0.27) ** 2) * Math.max(0, 1 - (y / 0.53) ** 4);
-    const crease = 0.012 * Math.cos(x * 30 + y * 9) * fullness;
-    pos.setXYZ(
+      Math.max(0, 1 - (x / 0.22) ** 2) * Math.max(0, 1 - (y / 0.43) ** 4);
+    points.setZ(
       i,
-      x * (0.93 + 0.07 * Math.abs(y / 0.53)),
-      y,
-      z + Math.sign(z) * (0.085 * fullness + crease),
+      z + Math.sign(z) * fullness * (0.055 + 0.008 * Math.sin(x * 38 + y * 10)),
     );
   }
-  geometry.computeVertexNormals();
-  return geometry;
+  geo.computeVertexNormals();
+  return geo;
 }
-export default function Model() {
-  const host = useRef(null);
-  useEffect(() => {
-    const container = host.current,
-      stage = container.parentElement;
-    let renderer;
-    try {
-      renderer = new THREE.WebGLRenderer({
-        antialias: true,
-        alpha: true,
-        powerPreference: "low-power",
+function useMaterials() {
+  const [stock, print] = useLoader(THREE.TextureLoader, [
+    "/media/kraft.webp",
+    "/media/tube-surface.webp",
+  ]);
+  const kit = useMemo(() => {
+    for (const tex of [stock, print]) {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 2;
+    }
+    const mat = (map, color) =>
+      new THREE.MeshStandardMaterial({
+        map,
+        color,
+        roughness: 0.94,
+        metalness: 0,
       });
-    } catch {
-      return;
-    }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6));
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.setClearColor(0x000000, 0);
-    container.appendChild(renderer.domElement);
-    const scene = new THREE.Scene(),
-      camera = new THREE.PerspectiveCamera(28, 1, 0.1, 50);
-    camera.position.set(0, 2, 11);
-    camera.lookAt(0, 0.55, 0);
-    scene.add(new THREE.HemisphereLight(0xfff8ec, 0xb39b81, 2.15));
-    const key = new THREE.DirectionalLight(0xfffaf2, 2.6);
-    key.position.set(-4, 5, 5);
-    scene.add(key);
-    const root = new THREE.Group();
-    root.rotation.y = -0.2;
-    scene.add(root);
-    const sheet = paperTexture(),
-      texture = new THREE.CanvasTexture(sheet);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    const paper = new THREE.MeshStandardMaterial({
-      map: texture,
-      roughness: 0.96,
-      side: THREE.DoubleSide,
-    });
-    const plain = new THREE.MeshStandardMaterial({
-      color: 0xc29a6b,
-      roughness: 0.95,
-      side: THREE.DoubleSide,
-    });
-    const dark = new THREE.MeshStandardMaterial({
-      color: 0x725338,
-      roughness: 1,
-      side: THREE.DoubleSide,
-    });
-    const puts = (parent, geo, mat, x, y, z) => {
-      const m = new THREE.Mesh(geo, mat);
-      m.position.set(x, y, z);
-      parent.add(m);
-      return m;
+    const ctx = document.createElement("canvas");
+    ctx.width = ctx.height = 128;
+    const ink = ctx.getContext("2d"),
+      gradient = ink.createRadialGradient(64, 64, 0, 64, 64, 62);
+    gradient.addColorStop(0, "rgba(48,36,20,.30)");
+    gradient.addColorStop(0.46, "rgba(64,50,31,.15)");
+    gradient.addColorStop(1, "rgba(64,50,31,0)");
+    ink.fillStyle = gradient;
+    ink.fillRect(0, 0, 128, 128);
+    const shadowMap = new THREE.CanvasTexture(ctx);
+    const geometry = {
+      body: new THREE.CylinderGeometry(0.57, 0.568, 2.15, 64, 1, true, Math.PI),
+      inner: new THREE.CylinderGeometry(0.549, 0.549, 2.14, 64, 1, true),
+      rim: new THREE.RingGeometry(0.548, 0.57, 64),
+      base: new THREE.CylinderGeometry(0.565, 0.56, 0.025, 64),
+      lid: new THREE.CylinderGeometry(0.582, 0.582, 0.34, 64),
+      lip: new THREE.TorusGeometry(0.567, 0.015, 7, 64),
+      top: new THREE.CircleGeometry(0.55, 64),
+      pouch: pouchGeometry(),
+      seal: new THREE.BoxGeometry(0.435, 0.026, 0.07),
+      shadow: new THREE.PlaneGeometry(2.35, 0.32),
     };
-    puts(
-      root,
-      new THREE.CylinderGeometry(0.8, 0.8, 2.6, 80, 1, true, Math.PI),
-      paper,
-      0,
-      -0.36,
-      0,
-    );
-    puts(
-      root,
-      new THREE.CylinderGeometry(0.778, 0.778, 2.55, 80, 1, true),
-      dark,
-      0,
-      -0.38,
-      0,
-    );
-    const ring = puts(
-      root,
-      new THREE.RingGeometry(0.777, 0.8, 80),
-      plain,
-      0,
-      0.94,
-      0,
-    );
-    ring.rotation.x = -Math.PI / 2;
-    const cap = new THREE.Group();
-    root.add(cap);
-    cap.position.y = 1.08;
-    puts(
-      cap,
-      new THREE.CylinderGeometry(0.818, 0.818, 0.39, 80),
-      plain,
-      0,
-      0,
-      0,
-    );
-    const rim = puts(
-      cap,
-      new THREE.TorusGeometry(0.793, 0.022, 10, 80),
-      plain,
-      0,
-      0.195,
-      0,
-    );
-    rim.rotation.x = Math.PI / 2;
-    const packs = new THREE.Group();
-    root.add(packs);
-    const stockTex = new THREE.CanvasTexture(paperTexture());
-    stockTex.colorSpace = THREE.SRGBColorSpace;
-    const kraft = new THREE.MeshStandardMaterial({
-      map: stockTex,
-      roughness: 0.94,
-    });
-    for (let i = 0; i < 4; i++) {
-      const pouch = new THREE.Group();
-      pouch.position.set(
-        (i - 1.5) * 0.235,
-        0.62 + Math.sin(i) * 0.08,
-        ((i % 2) - 0.5) * 0.35,
-      );
-      pouch.rotation.set(-0.08 + i * 0.03, 0.13 * i, (i - 1.5) * -0.12);
-      packs.add(pouch);
-      puts(pouch, pouchGeometry(), kraft, 0, 0, 0);
-      puts(pouch, new THREE.BoxGeometry(0.53, 0.035, 0.07), plain, 0, 0.445, 0);
-    }
-    const img = new Image();
-    let alive = true;
-    img.onload = () => {
-      if (!alive) return;
-      sheet.getContext("2d").drawImage(img, 427, 230, 170, 88);
-      texture.needsUpdate = true;
-      render();
-    };
-    img.src = "/media/print.webp";
-    const shadowCanvas = document.createElement("canvas");
-    shadowCanvas.width = 256;
-    shadowCanvas.height = 256;
-    const cx = shadowCanvas.getContext("2d"),
-      g = cx.createRadialGradient(128, 128, 10, 128, 128, 120);
-    g.addColorStop(0, "rgba(60,52,40,.29)");
-    g.addColorStop(1, "rgba(60,52,40,0)");
-    cx.fillStyle = g;
-    cx.fillRect(0, 0, 256, 256);
-    const shadowTex = new THREE.CanvasTexture(shadowCanvas);
-    const shade = puts(
-      scene,
-      new THREE.PlaneGeometry(3.75, 2.5),
-      new THREE.MeshBasicMaterial({
-        map: shadowTex,
+    const materials = {
+      body: mat(print, 0xffffff),
+      paper: mat(stock, 0xf7ecde),
+      edge: mat(stock, 0xe2c7a7),
+      inside: mat(stock, 0x927458),
+      packet: mat(stock, 0xffebcc),
+      shade: new THREE.MeshBasicMaterial({
+        map: shadowMap,
         transparent: true,
         depthWrite: false,
+        toneMapped: false,
       }),
-      0.1,
-      -1.67,
+    };
+    materials.inside.side = THREE.BackSide;
+    return { geometry, materials, shadowMap };
+  }, [stock, print]);
+  useEffect(
+    () => () => {
+      Object.values(kit.geometry).forEach((v) => v.dispose());
+      Object.values(kit.materials).forEach((v) => v.dispose());
+      kit.shadowMap.dispose();
+    },
+    [kit],
+  );
+  return kit;
+}
+function Tube3D({
+  productId,
+  scale,
+  position,
+  rotation,
+  lidOpenProgress,
+  interactionState,
+  kit,
+  visible,
+  shadowY,
+  index,
+}) {
+  const root = useRef(),
+    lid = useRef(),
+    pack = useRef(),
+    shadow = useRef();
+  const invalidate = useThree((s) => s.invalidate);
+  const { geometry: g, materials: m } = kit;
+  const initialized = useRef(false);
+  const [x, y, z] = position,
+    [rx, ry, rz] = rotation;
+  useLayoutEffect(() => {
+    const obj = root.current,
+      sh = shadow.current;
+    if (!initialized.current) {
+      obj.position.set(0, 0, index === 2 ? 0.5 : -0.8);
+      obj.scale.setScalar(index === 2 ? 1.25 : 0.52);
+      obj.rotation.set(0.12, -0.5, index === 2 ? -0.12 : 0);
+      initialized.current = true;
+    }
+    if (!visible) return;
+    const intro = interactionState === "INTRO";
+    const duration = intro ? 1.05 : interactionState === "HOVER" ? 0.42 : 0.64;
+    const tl = gsap.timeline({
+      defaults: { ease: "power3.out", duration },
+      onUpdate: invalidate,
+    });
+    tl.to(
+      obj.position,
+      { x, y, z, ease: intro ? "power3.inOut" : "power3.out" },
       0,
-    );
-    shade.rotation.x = -Math.PI / 2;
-    function render() {
-      if (alive) renderer.render(scene, camera);
-    }
-    function resize() {
-      let { width, height } = container.getBoundingClientRect();
-      renderer.setSize(width, height);
-      camera.aspect = width / Math.max(1, height);
-      camera.updateProjectionMatrix();
-      render();
-    }
-    const observer = new ResizeObserver(resize);
-    observer.observe(container);
-    resize();
-    stage.classList.add("model-ready");
-    const tl = gsap
-      .timeline({ onUpdate: render })
-      .to(root.rotation, { y: 0.06, duration: 1, ease: "power2.out" }, 0)
-      .to(
-        cap.position,
-        { y: 2.68, x: 0.3, duration: 1.25, ease: "power3.inOut" },
-        0.12,
-      )
-      .to(cap.rotation, { z: -0.16, duration: 1.25 }, 0.12)
-      .to(packs.position, { y: 0.65, duration: 0.9, ease: "power2.out" }, 0.65);
-    function move(e) {
-      if (e.pointerType !== "mouse") return;
-      const r = container.getBoundingClientRect();
-      gsap.to(root.rotation, {
-        y: ((e.clientX - r.left - r.width / 2) / r.width) * 0.5,
-        duration: 0.4,
-        overwrite: "auto",
-        onUpdate: render,
+    )
+      .to(obj.rotation, { x: rx, y: ry, z: rz }, 0)
+      .to(obj.scale, { x: scale, y: scale, z: scale }, 0)
+      .to(sh.position, { x, y: shadowY, z: -0.85 }, 0)
+      .to(sh.scale, { x: scale, y: scale, z: 1 }, 0);
+    invalidate();
+    return () => tl.kill();
+  }, [
+    x,
+    y,
+    z,
+    rx,
+    ry,
+    rz,
+    scale,
+    visible,
+    shadowY,
+    interactionState,
+    index,
+    invalidate,
+  ]);
+  useLayoutEffect(() => {
+    if (!visible) return;
+    const k = lidOpenProgress,
+      tl = gsap.timeline({
+        defaults: { duration: 0.6, ease: "power3.inOut" },
+        onUpdate: invalidate,
       });
-    }
+    tl.to(
+      lid.current.position,
+      { x: k * 0.88, y: 0.995 + k * 0.85, z: -k * 0.14 },
+      0,
+    )
+      .to(lid.current.rotation, { z: -k * 0.5, x: -k * 0.28 }, 0)
+      .to(pack.current.position, { y: k * 0.49 }, 0.05);
+    return () => tl.kill();
+  }, [lidOpenProgress, visible, invalidate]);
+  return (
+    <group dispose={null}>
+      <mesh ref={shadow} geometry={g.shadow} material={m.shade} />
+      <group ref={root} name={productId}>
+        <mesh geometry={g.body} material={m.body} position-y={-0.11} />
+        <mesh geometry={g.inner} material={m.inside} position-y={-0.11} />
+        <mesh
+          geometry={g.rim}
+          material={m.edge}
+          rotation-x={-Math.PI / 2}
+          position-y={0.965}
+        />
+        <mesh geometry={g.base} material={m.edge} position-y={-1.187} />
+        <group ref={pack}>
+          {[-1, 0, 1].map((n) => (
+            <group
+              key={n}
+              position={[
+                n * 0.2,
+                0.52 + Math.cos(n) * 0.08,
+                n === 0 ? 0.17 : -0.13,
+              ]}
+              rotation={[-0.05, n * 0.24, -n * 0.14]}
+            >
+              <mesh geometry={g.pouch} material={m.packet} />
+              <mesh geometry={g.seal} material={m.edge} position-y={0.35} />
+            </group>
+          ))}
+        </group>
+        <group ref={lid} position-y={0.995}>
+          <mesh geometry={g.lid} material={m.paper} />
+          <mesh
+            geometry={g.top}
+            material={m.paper}
+            rotation-x={-Math.PI / 2}
+            position-y={0.171}
+          />
+          <mesh
+            geometry={g.lip}
+            material={m.edge}
+            rotation-x={Math.PI / 2}
+            position-y={0.176}
+          />
+        </group>
+      </group>
+    </group>
+  );
+}
+function Objects({ products, selected, hover, phase, visible, onReady }) {
+  const kit = useMaterials(),
+    size = useThree((s) => s.size),
+    viewport = useThree((s) => s.viewport),
+    camera = useThree((s) => s.camera);
+  const gl = useThree((s) => s.gl);
+  useLayoutEffect(() => {
+    const frame = requestAnimationFrame(() => onReady(true));
     const lost = (e) => {
       e.preventDefault();
-      stage.classList.remove("model-ready");
-      container.hidden = true;
-      tl.kill();
+      onReady(false);
     };
-    renderer.domElement.addEventListener("webglcontextlost", lost);
-    container.addEventListener("pointermove", move);
+    const restored = () => onReady(true);
+    gl.domElement.addEventListener("webglcontextlost", lost);
+    gl.domElement.addEventListener("webglcontextrestored", restored);
     return () => {
-      alive = false;
-      stage.classList.remove("model-ready");
-      observer.disconnect();
-      tl.kill();
-      gsap.killTweensOf(root.rotation);
-      container.removeEventListener("pointermove", move);
-      renderer.domElement.removeEventListener("webglcontextlost", lost);
-      const mats = new Set();
-      scene.traverse((o) => {
-        o.geometry?.dispose();
-        if (o.material) mats.add(o.material);
-      });
-      mats.forEach((m) => m.dispose());
-      texture.dispose();
-      stockTex.dispose();
-      shadowTex.dispose();
-      renderer.dispose();
-      renderer.forceContextLoss();
-      renderer.domElement.remove();
+      cancelAnimationFrame(frame);
+      gl.domElement.removeEventListener("webglcontextlost", lost);
+      gl.domElement.removeEventListener("webglcontextrestored", restored);
     };
+  }, [onReady, gl]);
+  const narrow = size.width < 720;
+  return products.map((p, i) => {
+    const active = selected === p.id,
+      over = hover === p.id && !selected;
+    const z = active
+      ? 0.65
+      : selected
+        ? -2
+        : over
+          ? 0.55
+          : [-0.45, 0.08, 0.38][i];
+    const { width, height } = viewport.getCurrentViewport(
+      camera,
+      new THREE.Vector3(0, 0, z),
+    );
+    const spread = [-0.29, 0, 0.29][i];
+    const x = selected
+      ? active
+        ? (narrow ? -0.025 : -0.22) * width
+        : Math.sign(spread || 1) * width
+      : spread * width;
+    const y = selected
+      ? active
+        ? -0.085 * height
+        : -height
+      : ([0.035, -0.014, 0.04][i] + (over ? 0.035 : 0)) * height;
+    const fit = Math.min(
+      height * (active ? 0.245 : [0.235, 0.29, 0.32][i]),
+      width * (active ? 0.37 : [0.118, 0.145, 0.162][i]),
+    );
+    const scale =
+      selected && !active
+        ? 0.25
+        : fit * (hover && !over && !selected ? 0.95 : 1);
+    return (
+      <Tube3D
+        key={p.id}
+        productId={p.id}
+        index={i}
+        position={[x, y, z]}
+        rotation={[
+          active ? 0.13 : [0.22, 0.11, 0.19][i],
+          over ? 0.27 : [-0.12, 0.08, 0.15][i],
+          active ? -0.07 : [-0.31, 0.16, -0.18][i],
+        ]}
+        scale={scale}
+        lidOpenProgress={
+          active && ["UNBOXING", "CONTENT"].includes(phase) ? 1 : 0
+        }
+        interactionState={phase}
+        kit={kit}
+        visible={visible}
+        shadowY={
+          selected ? (active ? -0.43 * height : -height) : -0.405 * height
+        }
+      />
+    );
+  });
+}
+export default function Studio(props) {
+  const host = useRef(),
+    [visible, setVisible] = useState(true);
+  useEffect(() => {
+    const ob = new IntersectionObserver(([e]) => setVisible(e.isIntersecting));
+    ob.observe(host.current);
+    return () => ob.disconnect();
   }, []);
-  return <div className="model" ref={host} aria-hidden="true" />;
+  return (
+    <div className="webgl" ref={host} aria-hidden="true">
+      <Canvas
+        frameloop={visible ? "demand" : "never"}
+        dpr={[1, window.innerWidth < 720 ? 1.25 : 1.6]}
+        camera={{ position: [0, 0, 9], fov: 29, near: 0.1, far: 40 }}
+        gl={{ alpha: true, antialias: true, powerPreference: "low-power" }}
+        onCreated={({ gl }) => gl.setClearColor(0, 0)}
+      >
+        <hemisphereLight args={[0xfff7eb, 0xb8a899, 1.48]} />
+        <directionalLight position={[-4, 5, 5]} intensity={2.1} />
+        <directionalLight position={[4, 2, -3]} intensity={1.05} />
+        <Objects {...props} visible={visible} />
+      </Canvas>
+    </div>
+  );
 }

@@ -35,6 +35,17 @@ export function Icon({ name = "arrow", size = 19, ...props }) {
     </svg>
   );
 }
+export function Wordmark() {
+  return (
+    <img
+      className="wordmark"
+      src="/media/print.webp"
+      width="356"
+      height="198"
+      alt="DOGI"
+    />
+  );
+}
 export function Photo({ name, alt, ...props }) {
   return (
     <img

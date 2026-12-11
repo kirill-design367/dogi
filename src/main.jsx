@@ -1,6 +1,7 @@
 import React, { lazy, Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Collection } from "./Collection";
+import { Wordmark } from "./ui";
 import { Editorial } from "./Editorial";
 import { Icon, Modal, api, readStorage, save } from "./ui";
 import initial from "../database/catalog.json";
@@ -8,8 +9,8 @@ import "./style.css";
 const Cart = lazy(() => import("./Cart"));
 const links = [
   ["collection", "Коллекция"],
-  ["inside", "Наполнение"],
-  ["about", "О бренде"],
+  ["inside", "Что внутри"],
+  ["about", "Мир DOGI"],
   ["delivery", "Доставка"],
 ];
 function activeProduct() {
@@ -70,18 +71,26 @@ function App() {
       return next;
     });
   }
-  function add(id) {
+  function add(id, quantity = 1) {
     const avail = products.find((p) => p.id === id)?.available ?? 10;
-    update(id, Math.min((cart[id] || 0) + 1, avail));
+    if (!avail) return;
+    update(id, Math.min((cart[id] || 0) + quantity, avail));
     setPanel("bag");
   }
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    const sync = () => setCompact(window.scrollY > 60);
+    sync();
+    window.addEventListener("scroll", sync, { passive: true });
+    return () => window.removeEventListener("scroll", sync);
+  }, []);
   const count = Object.values(cart).reduce((a, b) => a + b, 0);
   return (
     <>
       <a className="skip" href="#collection">
         К коллекции
       </a>
-      <header className="header">
+      <header className={"header" + (compact ? " compact" : "")}>
         <div className="header-inner wrap">
           <a
             href="#collection"
@@ -92,7 +101,7 @@ function App() {
               choose(null);
             }}
           >
-            dogi
+            <Wordmark />
           </a>
           <nav aria-label="Основная навигация">
             {links.map(([id, t]) => (
@@ -135,19 +144,7 @@ function App() {
           select={choose}
           add={add}
         />
-        <div className="service-strip">
-          <div className="wrap">
-            <span>
-              <Icon name="truck" />
-              Бесплатная доставка по России
-            </span>
-            <span>
-              <Icon name="box" />
-              Индивидуальная упаковка
-            </span>
-          </div>
-        </div>
-        <Editorial products={products} choose={choose} />
+        <Editorial products={products} choose={choose} add={add} />
       </main>
       {panel === "menu" && (
         <Modal title="Меню" onClose={() => setPanel("")}>

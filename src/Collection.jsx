@@ -1,278 +1,314 @@
-import React, { lazy, Suspense, useEffect, useRef, useState } from "react";
-import gsap from "gsap";
-import { Flip } from "gsap/Flip";
+import React, {
+  Component,
+  lazy,
+  Suspense,
+  useEffect,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { Icon, Tube, money, number } from "./ui";
-gsap.registerPlugin(Flip);
-const Model = lazy(() => import("./Model"));
-class ModelFallback extends React.Component {
+import { calm, moveIndicator } from "./motion";
+const Studio = lazy(() => import("./Model"));
+const nextState = {
+  INTRO: "COLLECTION",
+  SELECTING: "PRODUCT FOCUS",
+  "PRODUCT FOCUS": "UNBOXING",
+  UNBOXING: "CONTENT",
+  "BACK TO COLLECTION": "COLLECTION",
+};
+function transition(state, action) {
+  switch (action.type) {
+    case "select":
+      return { phase: "SELECTING", id: action.id };
+    case "back":
+      return { phase: "BACK TO COLLECTION", id: null };
+    case "advance":
+      return state.phase === action.from && nextState[state.phase]
+        ? { ...state, phase: nextState[state.phase] }
+        : state;
+    case "hover":
+      return state.id
+        ? state
+        : { phase: action.id ? "HOVER" : "COLLECTION", id: null };
+    default:
+      return state;
+  }
+}
+class StudioBoundary extends Component {
   state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
+  }
+  componentDidCatch() {
+    this.props.onFail();
   }
   render() {
     return this.state.failed ? null : this.props.children;
   }
 }
-const lowMotion = () =>
-  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-const lightDevice = () =>
-  lowMotion() || navigator.connection?.saveData || navigator.deviceMemory <= 2;
-const captions = ["Лакомства", "С игрушкой", "С шоппером"];
+export function Switcher({ products, value, onChange, label }) {
+  const rail = useRef(null);
+  const marker = useRef(null);
+  useEffect(() => {
+    const dot = document.createElement("i");
+    dot.setAttribute("aria-hidden", "true");
+    marker.current = dot;
+    return () => dot.remove();
+  }, []);
+  useEffect(() => {
+    const active = rail.current?.querySelector('[aria-pressed="true"]');
+    moveIndicator(marker.current, active);
+  }, [value]);
+  return (
+    <div className="switcher" aria-label={label} role="group" ref={rail}>
+      {products.map((p) => (
+        <button
+          key={p.id}
+          aria-pressed={p.id === value}
+          onClick={() => onChange(p.id)}
+        >
+          <span>{p.id}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
 export function Collection({ products, selected, select, add }) {
-  const region = useRef(null),
-    touch = useRef(null),
-    saved = useRef(null),
-    heading = useRef(null),
-    first = useRef(true),
-    leaving = useRef(null);
-  const [mobile, setMobile] = useState(0),
-    [model, setModel] = useState(false);
-  const active = products.findIndex((p) => p.id === selected),
-    p = products[active];
-  function change(i) {
-    const el = region.current.querySelector(
-      p ? ".detail-tube" : ".piece-" + i + " .tube-img",
-    );
-    if (el && !lowMotion()) saved.current = Flip.getState(el);
-    if (i >= 0) setMobile(i);
-    const destination = i >= 0 ? products[i].id : null;
-    if (
-      !p &&
-      i >= 0 &&
-      !lightDevice() &&
-      !matchMedia("(max-width:680px)").matches
-    ) {
-      leaving.current?.kill();
-      const others = region.current.querySelectorAll(
-        ".piece:not(.piece-" + i + ") .tube-motion",
+  const p = products.find((item) => item.id === selected);
+  const [state, dispatch] = useReducer(transition, {
+    phase: selected ? "SELECTING" : "INTRO",
+    id: selected,
+  });
+  const [hover, setHover] = useState(null),
+    [qty, setQty] = useState(1);
+  const [graphics, setGraphics] = useState(false),
+    [ready, setReady] = useState(false);
+  const section = useRef(null),
+    pointer = useRef(null);
+  useEffect(() => {
+    const query = matchMedia("(prefers-reduced-motion: reduce)");
+    const sync = () => {
+      setReady(false);
+      setGraphics(
+        !query.matches &&
+          !navigator.connection?.saveData &&
+          !!window.WebGL2RenderingContext,
       );
-      leaving.current = gsap.to(others, {
-        opacity: 0,
-        y: 12,
-        duration: 0.18,
-        onComplete: () => select(destination),
-      });
-    } else select(destination);
-  }
-  React.useLayoutEffect(() => {
-    const el = region.current.querySelector(
-      p ? ".detail-tube" : ".piece-" + mobile + " .tube-img",
-    );
-    if (saved.current && el && !lowMotion())
-      Flip.from(saved.current, {
-        targets: el,
-        duration: 0.65,
-        ease: "power3.inOut",
-        absolute: true,
-        scale: true,
-      });
-    saved.current = null;
-    setModel(false);
-    if (!first.current && (p || ["#collection", ""].includes(location.hash))) {
-      heading.current?.focus({ preventScroll: true });
-      region.current.scrollIntoView({ block: "start", behavior: "instant" });
-    }
-    first.current = false;
-    if (p && !lightDevice()) {
-      const timer = setTimeout(() => setModel(true), lowMotion() ? 0 : 560);
-      return () => clearTimeout(timer);
-    }
+    };
+    sync();
+    query.addEventListener("change", sync);
+    return () => query.removeEventListener("change", sync);
+  }, []);
+  useEffect(() => {
+    if (selected) dispatch({ type: "select", id: selected });
+    else if (state.id) dispatch({ type: "back" });
+    setQty(1);
+    setHover(null);
   }, [selected]);
-  function step(n) {
-    const i = ((p ? active : mobile) + n + 3) % 3;
-    if (p) change(i);
-    else setMobile(i);
+  useEffect(() => {
+    if (
+      !nextState[state.phase] ||
+      (state.phase === "INTRO" && graphics && !ready)
+    )
+      return;
+    const ms = {
+      INTRO: 1150,
+      SELECTING: 390,
+      "PRODUCT FOCUS": 90,
+      UNBOXING: 620,
+      "BACK TO COLLECTION": 400,
+    };
+    const timer = setTimeout(
+      () => dispatch({ type: "advance", from: state.phase }),
+      calm() ? 0 : ms[state.phase],
+    );
+    return () => clearTimeout(timer);
+  }, [state.phase, state.id, graphics, ready]);
+  function point(id) {
+    setHover(id);
+    dispatch({ type: "hover", id });
   }
-  const swipe = {
-    onTouchStart: (e) =>
-      (touch.current = [e.touches[0].clientX, e.touches[0].clientY]),
-    onTouchEnd: (e) => {
-      if (!touch.current) return;
-      const dx = e.changedTouches[0].clientX - touch.current[0],
-        dy = e.changedTouches[0].clientY - touch.current[1];
-      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5)
-        step(dx < 0 ? 1 : -1);
-      touch.current = null;
-    },
-  };
+  const limit = Math.min(p?.available ?? 10, 10);
+  function swipe(e) {
+    if (!p || !pointer.current) return;
+    const [x, y] = pointer.current;
+    pointer.current = null;
+    const dx = e.clientX - x;
+    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(e.clientY - y) * 1.5)
+      select(products[(products.indexOf(p) + (dx < 0 ? 1 : 2)) % 3].id);
+  }
   return (
     <section
-      className={"collection wrap " + (p ? "is-detail" : "")}
       id="collection"
-      ref={region}
+      className={"collection " + (p ? "focused" : "")}
+      ref={section}
+      data-phase={state.phase}
     >
-      {p ? (
-        <>
-          <div className="detail-head">
-            <button className="text-action" onClick={() => change(-1)}>
-              <Icon name="back" /> Вся коллекция
-            </button>
-            <div className="detail-tabs">
-              {products.map((v, i) => (
-                <button
-                  key={v.id}
-                  aria-pressed={active === i}
-                  onClick={() => change(i)}
-                >
-                  {v.id}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className={"detail-layout tone-" + active}>
-            <div
-              className={"detail-art " + (model ? "with-model" : "")}
-              {...swipe}
-            >
-              <div className="art-code">{p.id} / Распаковка</div>
-              <img
-                key={p.id}
-                src="/media/opened.webp"
-                width="490"
-                height="680"
-                className="detail-tube"
-                data-flip-id="selected-tube"
-                alt="Открытый крафтовый тубус с индивидуальными упаковками"
+      <div className="scene-meta">
+        {p ? (
+          <button className="back" onClick={() => select(null)}>
+            <Icon name="back" size={16} /> Вся коллекция
+          </button>
+        ) : (
+          <span className="collection-label">
+            <i /> Коллекция боксов
+          </span>
+        )}
+        <a href="#delivery">
+          Бесплатная доставка по России <Icon name="diagonal" size={13} />
+        </a>
+      </div>
+      <div
+        className="studio"
+        onPointerDown={(e) => {
+          pointer.current = [e.clientX, e.clientY];
+        }}
+        onPointerUp={swipe}
+      >
+        <div className="backtype" aria-hidden="true" key={selected || "brand"}>
+          {(p ? p.id : "DOGI").split("").map((l, i) => (
+            <span key={i}>
+              <b style={{ "--i": i }}>{l}</b>
+            </span>
+          ))}
+        </div>
+        <div
+          className={"posters " + (ready ? "rendered" : "")}
+          aria-hidden="true"
+        >
+          {p ? (
+            <img className="opened-poster" src="/media/opened.webp" alt="" />
+          ) : (
+            products.map((v, i) => (
+              <div className={"poster poster-" + i} key={v.id}>
+                <Tube large alt="" />
+              </div>
+            ))
+          )}
+        </div>
+        {graphics && (
+          <StudioBoundary
+            onFail={() => {
+              setReady(false);
+              setGraphics(false);
+            }}
+          >
+            <Suspense fallback={null}>
+              <Studio
+                phase={state.phase}
+                selected={selected}
+                hover={hover}
+                products={products}
+                onReady={setReady}
               />
-              {model ? (
-                <ModelFallback key={p.id}>
-                  <Suspense fallback={null}>
-                    <Model />
-                  </Suspense>
-                </ModelFallback>
-              ) : null}
-              <div className="detail-art-foot">
-                <button
-                  aria-label="Предыдущий бокс"
-                  className="circle"
-                  onClick={() => step(-1)}
-                >
-                  <Icon name="back" />
-                </button>
-                <span>0{active + 1} / 03</span>
-                <button
-                  aria-label="Следующий бокс"
-                  className="circle"
-                  onClick={() => step(1)}
-                >
-                  <Icon />
-                </button>
-              </div>
-            </div>
-            <div className="detail-info">
-              <span className="eyebrow">THE DOGI COLLECTION</span>
-              <h1 tabIndex="-1" ref={heading}>
-                {p.id}
-              </h1>
-              <p className="spec">
-                {number(p.grams)} г <span> / </span>
-                {p.treats.length} разновидностей
-              </p>
-              <h3>Внутри бокса</h3>
-              <ul>
-                {[...p.treats, ...p.extras].map((s) => (
-                  <li key={s}>{s}</li>
-                ))}
-              </ul>
-              <p className="muted">
-                Каждое лакомство в отдельной упаковке. Размер тубуса одинаков
-                для всей коллекции.
-              </p>
-              <div className="buy-bar">
-                <b>{money(p.price)}</b>
-                <button
-                  className="btn black"
-                  disabled={p.available === 0}
-                  onClick={() => add(p.id)}
-                >
-                  {p.available === 0 ? "Нет в наличии" : "В корзину"}{" "}
-                  <Icon name="bag" />
-                </button>
-              </div>
-            </div>
-          </div>
-        </>
-      ) : (
-        <>
-          <div className="intro">
-            <div>
-              <span className="eyebrow">
-                <i /> THE DOGI COLLECTION
-              </span>
-              <h1 ref={heading} tabIndex="-1">
-                Лакомства с<br />
-                хорошим вкусом<span>.</span>
-              </h1>
-            </div>
-            <div className="intro-aside">
-              <p>
-                Натуральные мясные лакомства
-                <br className="desktop" /> для собак.
-              </p>
-              <a className="underlink" href="#compare">
-                Сравнить боксы <Icon name="down" size={15} />
-              </a>
-            </div>
-          </div>
-          <div className="exhibit" {...swipe} style={{ "--active": mobile }}>
-            {products.map((v, i) => (
-              <article
-                className={
-                  "piece piece-" + i + (i === mobile ? " mobile-current" : "")
-                }
-                key={v.id}
-              >
-                <button
-                  className="stage"
-                  onClick={() => change(i)}
-                  aria-label={"Посмотреть, что внутри " + v.id}
-                >
-                  <span className="stage-index">
-                    0{i + 1}
-                    <span> / 03</span>
-                  </span>
-                  <span className="stage-shadow" />
-                  <span className="tube-motion">
-                    <Tube
-                      data-flip-id="selected-tube"
-                      fetchPriority={i === 1 ? "high" : "auto"}
-                    />
-                  </span>
-                  <span className="stage-tag">
-                    <i />
-                    {captions[i]}
-                  </span>
-                  <span className="inspect">
-                    Посмотреть, что внутри <Icon name="diagonal" size={14} />
-                  </span>
-                </button>
-                <button className="product-line" onClick={() => change(i)}>
-                  <div>
-                    <h2>{v.id}</h2>
-                    <small>
-                      {number(v.grams)} г <span>·</span> {v.treats.length} видов
-                    </small>
-                  </div>
-                  <span className="price">{money(v.price)}</span>
-                  <span className="circle">
-                    <Icon name="diagonal" size={18} />
-                  </span>
-                </button>
-              </article>
-            ))}
-          </div>
-          <div className="mobile-picker">
+            </Suspense>
+          </StudioBoundary>
+        )}
+        {!p && (
+          <div className="targets" onPointerLeave={() => point(null)}>
             {products.map((v, i) => (
               <button
                 key={v.id}
-                aria-pressed={mobile === i}
-                onClick={() => setMobile(i)}
+                className={"target target-" + i}
+                aria-label={"Посмотреть, что внутри " + v.id}
+                onPointerEnter={(e) => {
+                  if (e.pointerType === "mouse") point(v.id);
+                }}
+                onFocus={() => point(v.id)}
+                onBlur={() => point(null)}
+                onClick={() => select(v.id)}
               >
-                {v.id}
+                <span className="product-label">
+                  <b>
+                    {v.id} <Icon name="diagonal" size={12} />
+                  </b>
+                  <span>{money(v.price)}</span>
+                </span>
+                <span className="hint">Посмотреть, что внутри</span>
               </button>
             ))}
           </div>
-        </>
+        )}
+      </div>
+      {p ? (
+        <div className="focus-panel">
+          <Switcher
+            products={products}
+            value={p.id}
+            onChange={select}
+            label="Выбрать бокс"
+          />
+          <h1>{p.id}</h1>
+          <p className="focus-spec">
+            {number(p.grams)} г · {p.treats.length} видов
+          </p>
+          <p>
+            {p.extras.length
+              ? p.extras.join(" и ")
+              : "Мясные лакомства в крафтовом тубусе"}
+            .
+          </p>
+          <details key={p.id}>
+            <summary>
+              Что внутри <Icon name="plus" size={16} />
+            </summary>
+            <ul>
+              {p.treats.map((t) => (
+                <li key={t}>{t}</li>
+              ))}
+            </ul>
+            <small>Размер тубуса одинаков у всех трёх боксов.</small>
+          </details>
+          <div className="focus-buy">
+            <div className="qty">
+              <button
+                aria-label="Уменьшить количество"
+                disabled={qty <= 1}
+                onClick={() => setQty(qty - 1)}
+              >
+                −
+              </button>
+              {qty}
+              <button
+                aria-label="Увеличить количество"
+                disabled={qty >= limit}
+                onClick={() => setQty(qty + 1)}
+              >
+                +
+              </button>
+            </div>
+            <button
+              className="btn black"
+              disabled={!limit}
+              onClick={() => add(p.id, qty)}
+            >
+              {limit ? "В корзину" : "Нет в наличии"}{" "}
+              <span>{money(p.price * qty)}</span>
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="hero-caption">
+          <h1>
+            <span className="line">
+              <span>Лакомства</span>
+            </span>
+            <span className="line">
+              <span>с хорошим вкусом.</span>
+            </span>
+          </h1>
+          <div className="hero-note">
+            <p>
+              Натуральные мясные лакомства для собак.
+              <br />
+              Три бокса с разным наполнением.
+            </p>
+            <a className="btn black" href="#compare">
+              Выбрать свой бокс <Icon name="arrow" size={17} />
+            </a>
+          </div>
+        </div>
       )}
     </section>
   );

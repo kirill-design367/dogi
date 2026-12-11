@@ -1,6 +1,8 @@
-import React, { useEffect, useRef, useState } from "react";
-import gsap from "gsap";
-import { Icon, Photo, api, money, number, Modal } from "./ui";
+import React, { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Icon, Photo, Tube, Wordmark, money, number, Modal } from "./ui";
+import { Switcher } from "./Collection";
+import { useChapterMotion } from "./motion";
+const Reviews = lazy(() => import("./ReviewFeed"));
 const questions = [
   [
     "Сколько стоит доставка?",
@@ -19,281 +21,201 @@ const questions = [
     "Выберите бокс, добавьте его в корзину и укажите контакты и пункт выдачи. Регистрация не требуется. Сейчас оплата работает в тестовом режиме без списания денег.",
   ],
 ];
-export function Editorial({ products, choose }) {
-  const [box, setBox] = useState(0),
-    [reviews, setReviews] = useState(null),
-    [retry, setRetry] = useState(0),
-    [legal, setLegal] = useState("");
-  const section = useRef(null);
-  useEffect(() => {
-    const abort = new AbortController();
-    api("reviews", { signal: abort.signal })
-      .then(setReviews)
-      .catch((e) => {
-        if (e.name !== "AbortError") setReviews(false);
-      });
-    return () => abort.abort();
-  }, [retry]);
-  useEffect(() => {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    let ctx,
-      alive = true;
-    import("gsap/ScrollTrigger").then(({ ScrollTrigger }) => {
-      if (!alive) return;
-      gsap.registerPlugin(ScrollTrigger);
-      ctx = gsap.context(
-        () =>
-          section.current.querySelectorAll(".reveal").forEach((el) => {
-            gsap.from(el, {
-              y: 22,
-              duration: 0.65,
-              ease: "power2.out",
-              scrollTrigger: { trigger: el, start: "top 94%", once: true },
-            });
-          }),
-        section,
-      );
-    });
-    return () => {
-      alive = false;
-      ctx?.revert();
-    };
-  }, []);
-  const p = products[box];
+function Lines({ children }) {
   return (
-    <div ref={section}>
-      <section id="inside" className="inside section wrap reveal">
-        <div className="section-title">
-          <span className="eyebrow">
-            <i /> НАПОЛНЕНИЕ
-          </span>
-          <h2>
-            Что внутри<span>.</span>
-          </h2>
+    <h2 data-lines>
+      {children.map((t) => (
+        <span className="line" key={t}>
+          <span>{t}</span>
+        </span>
+      ))}
+    </h2>
+  );
+}
+export function Editorial({ products, choose, add }) {
+  const [box, setBox] = useState(products[0].id),
+    [legal, setLegal] = useState(""),
+    [near, setNear] = useState(false);
+  const page = useRef(null),
+    reviews = useRef(null);
+  useChapterMotion(page);
+  useEffect(() => {
+    const ob = new IntersectionObserver(
+      ([e]) => {
+        if (e.isIntersecting) {
+          setNear(true);
+          ob.disconnect();
+        }
+      },
+      { rootMargin: "500px" },
+    );
+    ob.observe(reviews.current);
+    return () => ob.disconnect();
+  }, []);
+  const p = products.find((v) => v.id === box);
+  return (
+    <div ref={page} className="chapters">
+      <section id="inside" className="inside">
+        <div className="inside-image" data-image-reveal>
+          <Photo
+            name="treats"
+            alt="Лёгкое, мясные колечки и полоски вяленого мяса крупным планом"
+            data-drift="6"
+          />
         </div>
-        <div className="split">
-          <figure>
-            <Photo
-              name="treats"
-              alt="Концепт мясных лакомств на светлом фоне"
+        <div className="inside-copy">
+          <Lines>{["Внутри —", "мясные лакомства."]}</Lines>
+          <Switcher
+            products={products}
+            value={box}
+            onChange={setBox}
+            label="Состав бокса"
+          />
+          <ol className="ingredient-roll" key={box}>
+            {p.treats.map((t, i) => (
+              <li key={t} style={{ "--i": i }}>
+                <span>{String(i + 1).padStart(2, "0")}</span>
+                {t}
+              </li>
+            ))}
+          </ol>
+          <button className="underlink" onClick={() => choose(box)}>
+            Распаковать {box} <Icon name="diagonal" size={16} />
+          </button>
+        </div>
+      </section>
+      <section id="compare" className="compare">
+        <Lines>{["Выберите свой."]}</Lines>
+        <Switcher
+          products={products}
+          value={box}
+          onChange={setBox}
+          label="Сравнить боксы"
+        />
+        <div className="weighing" key={box}>
+          <div className="weight">
+            <strong>{number(p.grams)}</strong>
+            <span>г</span>
+          </div>
+          <div className="box-print">
+            <img
+              src="/media/opened.webp"
+              width="300"
+              height="420"
+              loading="lazy"
+              alt="Открытый тубус с порционными пакетами"
             />
-            <figcaption>Лакомства DOGI · Концептуальная съёмка</figcaption>
-          </figure>
-          <div className="ingredients">
-            <div className="tabs">
-              {products.map((v, i) => (
-                <button
-                  key={v.id}
-                  aria-pressed={i === box}
-                  onClick={() => setBox(i)}
-                >
-                  {v.id}
-                </button>
-              ))}
-            </div>
-            <h3>{p.treats.length} разновидностей</h3>
-            <ol>
-              {p.treats.map((t) => (
-                <li key={t}>{t}</li>
-              ))}
-            </ol>
-            <button className="underlink" onClick={() => choose(p.id)}>
-              Открыть бокс <Icon name="diagonal" size={15} />
+          </div>
+          <div className="weight-info">
+            <h3>{p.treats.length} видов лакомств</h3>
+            <p>
+              {p.extras.length
+                ? p.extras.join(" и ")
+                : "Лакомства в индивидуальных пакетах"}
+            </p>
+            <button
+              className="btn black"
+              disabled={p.available === 0}
+              onClick={() => add(p.id)}
+            >
+              {p.available === 0 ? "Нет в наличии" : "В корзину"}{" "}
+              <span>{money(p.price)}</span>
             </button>
           </div>
         </div>
-      </section>
-      <section id="compare" className="comparison section wrap reveal">
-        <div className="section-title">
-          <span className="eyebrow">
-            <i /> КОЛЛЕКЦИЯ
-          </span>
-          <h2>
-            Сравнить боксы<span>.</span>
-          </h2>
-        </div>
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Наполнение</th>
-              {products.map((p) => (
-                <th scope="col" key={p.id}>
-                  <button onClick={() => choose(p.id)}>
-                    {p.id}
-                    <Icon name="diagonal" size={14} />
-                  </button>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {[
-              ["Вес лакомств", (p) => number(p.grams) + " г"],
-              ["Разновидности", (p) => p.treats.length],
-              ["Игрушка", (p) => (p.extras.length ? "Есть" : "—")],
-              ["Шоппер DOGI", (p) => (p.extras.length === 2 ? "Есть" : "—")],
-              ["Цена", (p) => money(p.price)],
-            ].map(([title, get]) => (
-              <tr key={title}>
-                <th scope="row">{title}</th>
-                {products.map((p) => (
-                  <td key={p.id}>{get(p)}</td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <p className="muted">
-          Размер тубуса одинаков у всех боксов. Изображения упаковки —
-          концептуальные визуализации.
+        <p className="physical-size">
+          У всех трёх боксов одинаковый тубус. Отличается наполнение.
         </p>
       </section>
-      <section id="about" className="story">
-        <div className="wrap story-grid reveal">
-          <div>
-            <span className="eyebrow">
-              <i /> О БРЕНДЕ
-            </span>
-            <h2>
-              Время
-              <br />
-              для двоих<span>.</span>
-            </h2>
-            <p>
-              DOGI собирает натуральные мясные лакомства для собак небольших и
-              средних пород. Для тех самых минут, когда вы рядом.
-            </p>
-          </div>
-          <figure>
-            <Photo name="editorial" alt="Такса тянется за лакомством из руки" />
-            <figcaption>Визуальная концепция DOGI</figcaption>
-          </figure>
+      <section id="about" className="world">
+        <div className="world-title">
+          <Lines>{["Для тех,", "кого любят."]}</Lines>
         </div>
-      </section>
-      <section className="section wrap unboxing reveal">
-        <div className="split">
-          <figure>
+        <figure className="moment" data-drift="4">
+          <div data-image-reveal>
             <Photo
-              name="unpack"
-              alt="Концепт открытого бокса с индивидуальными упаковками, игрушкой и шоппером"
+              name="editorial"
+              alt="Собака тянется за лакомством из руки"
             />
-            <figcaption>Распаковка dogi.03 · Визуализация</figcaption>
-          </figure>
-          <div>
-            <span className="eyebrow">
-              <i /> РАСПАКОВКА
-            </span>
-            <h2>
-              Под крышкой<span>.</span>
-            </h2>
-            <p>
-              Откройте крафтовый тубус, достаньте одну из индивидуальных
-              упаковок и выберите лакомство для вашего ритуала.
-            </p>
-            <button className="underlink" onClick={() => choose("dogi.03")}>
-              Распаковать dogi.03 <Icon name="diagonal" size={16} />
-            </button>
           </div>
-        </div>
+          <figcaption>Мир DOGI · Визуализация</figcaption>
+        </figure>
+        <figure className="unwrapped" data-drift="-5">
+          <div data-image-reveal>
+            <Photo name="unpack" alt="Открытый dogi.03, игрушка и шоппер" />
+          </div>
+          <figcaption>Распаковка dogi.03 · Визуализация</figcaption>
+        </figure>
+        <p className="world-note">
+          Развернуть пакет. Позвать по имени. Поделиться кусочком. У каждого
+          свой ритуал.
+        </p>
       </section>
-      <section className="wrap reviews section reveal">
-        <span className="eyebrow">
-          <i /> ОТЗЫВЫ
-        </span>
-        <h2>
-          От вас<span>.</span>
-        </h2>
-        {reviews === false ? (
-          <p>
-            Не удалось загрузить отзывы.{" "}
-            <button className="underlink" onClick={() => setRetry(retry + 1)}>
-              Повторить
-            </button>
-          </p>
-        ) : reviews === null ? (
-          <p>Загружаем отзывы…</p>
-        ) : reviews.length ? (
-          <div className="review-feed">
-            {reviews.map((r) => (
-              <figure key={r.id}>
-                {/^\/media\/reviews\/[\w.-]+$/.test(r.media_path) &&
-                  (r.media_type === "video" ? (
-                    <video controls preload="none" src={r.media_path} />
-                  ) : (
-                    <img loading="lazy" src={r.media_path} alt={r.pet_name} />
-                  ))}
-                <blockquote>{r.body}</blockquote>
-                <figcaption>{r.pet_name}</figcaption>
-              </figure>
-            ))}
-          </div>
-        ) : (
-          <div className="review-placeholder">
-            <span>“</span>
-            <p>Здесь появятся истории покупателей DOGI.</p>
-            <small>Место для реальных отзывов, фото и видео</small>
-          </div>
+      <div ref={reviews} className="reviews-slot">
+        {near && (
+          <Suspense fallback={<p>Загружаем отзывы…</p>}>
+            <Reviews />
+          </Suspense>
         )}
-      </section>
-      <section id="delivery" className="section wrap faq reveal">
-        <div>
-          <span className="eyebrow">
-            <i /> ДОСТАВКА И ЗАКАЗ
-          </span>
-          <h2>
-            Есть вопрос<span>?</span>
-          </h2>
-        </div>
-        <div>
+      </div>
+      <section id="delivery" className="delivery">
+        <Icon name="truck" size={38} />
+        <Lines>{["Доставка по России", "за наш счёт."]}</Lines>
+        <div className="faq-cloud">
           {questions.map(([q, a]) => (
             <details key={q}>
               <summary>
                 {q}
-                <Icon name="plus" />
+                <Icon name="plus" size={16} />
               </summary>
               <p>{a}</p>
             </details>
           ))}
         </div>
       </section>
-      <footer>
-        <div className="wrap">
-          <div className="footer-top">
-            <h2>
-              Выберите свой бокс<span>.</span>
-            </h2>
-            <button className="btn light" onClick={() => choose(null)}>
-              К коллекции <Icon name="diagonal" />
-            </button>
-          </div>
-          <div className="footer-links">
-            <b>DOGI</b>
-            <a
-              href="https://www.instagram.com/dogi.box/"
-              target="_blank"
-              rel="noreferrer"
-            >
-              @dogi.box <Icon name="diagonal" size={13} />
-            </a>
-            <button onClick={() => setLegal("Конфиденциальность")}>
-              Конфиденциальность
-            </button>
-            <button onClick={() => setLegal("Условия оплаты и доставки")}>
-              Оплата и доставка
-            </button>
-            <button onClick={() => setLegal("Оферта")}>Оферта</button>
+      <footer className="finale">
+        <div className="signature">
+          <Wordmark />
+          <div className="final-tube">
+            <Tube large loading="lazy" />
           </div>
         </div>
+        <div className="final-invite">
+          <h2>Для тех, у кого хороший вкус.</h2>
+          <button className="btn black" onClick={() => choose(null)}>
+            Выбрать свой DOGI <Icon name="diagonal" size={17} />
+          </button>
+        </div>
+        <nav className="legal-links" aria-label="Контакты и документы">
+          <a
+            href="https://www.instagram.com/dogi.box/"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Instagram · @dogi.box ↗
+          </a>
+          <a href="#delivery">Доставка</a>
+          <button onClick={() => setLegal("Условия оплаты и доставки")}>
+            Оплата
+          </button>
+          <button onClick={() => setLegal("Оферта")}>Оферта</button>
+          <button onClick={() => setLegal("Конфиденциальность")}>
+            Конфиденциальность
+          </button>
+          <button onClick={() => setLegal("Контакты")}>Контакты</button>
+        </nav>
       </footer>
       {legal && (
         <Modal title={legal} onClose={() => setLegal("")}>
           <div className="dialog-content">
             <p>
-              {legal === "Конфиденциальность"
-                ? "В тестовом магазине используйте вымышленные контактные данные. Контакты, имя питомца и пункт выдачи хранятся в зашифрованном виде для обработки тестового заказа."
-                : legal === "Оферта"
-                  ? "Магазин работает в тестовом режиме. Публикация оферты с реквизитами продавца предусмотрена перед началом продаж."
-                  : "Доставка по России бесплатная. В тестовом режиме деньги не списываются, посылки не отправляются."}
+              {legal === "Контакты"
+                ? "Напишите нам в Instagram по вопросам коллекции и доставки."
+                : legal === "Конфиденциальность"
+                  ? "В тестовом магазине используйте вымышленные контактные данные. Контакты, имя питомца и пункт выдачи хранятся в зашифрованном виде для обработки тестового заказа."
+                  : legal === "Оферта"
+                    ? "Магазин работает в тестовом режиме. Публикация оферты с реквизитами продавца предусмотрена перед началом продаж."
+                    : "Доставка по России бесплатная. В тестовом режиме деньги не списываются, посылки не отправляются."}
             </p>
             <p>
               Связь с DOGI —{" "}

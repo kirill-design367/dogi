@@ -17,9 +17,12 @@ concurrency:
 jobs:
   publish:
     if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
+      HAS_SSH: ${{ secrets.REGRU_HOST != '' }}
       ID: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
       OP: ${{ inputs.operation || 'deploy' }}
     steps:
@@ -47,7 +50,23 @@ jobs:
           npm test
           php tests/webhook.php
           tar czf "$RUNNER_TEMP/site.tgz" dist server database
+      - name: Prepare verified release for REG.RU
+        if: env.HAS_SSH != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          files=(dogi-release.txt)
+          digest=-
+          if [[ "$OP" == deploy ]]; then
+            digest=$(sha256sum site.tgz | cut -d' ' -f1)
+            files+=(site.tgz)
+          fi
+          printf '%s %s %s\n' "$OP" "$ID" "$digest" > dogi-release.txt
+          gh release create "dogi-$ID" "${files[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "DOGI · $OP · ${GITHUB_SHA:0:7}" --notes "Проверенный выпуск для dogibox.shop."
       - name: Publish or roll back
+        if: env.HAS_SSH == 'true'
         env:
           HOST: ${{ secrets.REGRU_HOST }}
           LOGIN: ${{ secrets.REGRU_USER }}

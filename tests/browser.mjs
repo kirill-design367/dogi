@@ -10,7 +10,7 @@ const browser = await chromium.launch({
   args: ["--enable-unsafe-swiftshader"],
 });
 try {
-  for (const width of [1440, 390, 320]) {
+  for (const width of [1440, 390, 320, 360, 430, 768, 1024, 1920]) {
     const mobile = width < 700,
       ctx = await browser.newContext({
         viewport: { width, height: mobile ? 844 : 900 },
@@ -58,11 +58,10 @@ try {
     });
     await p.goto(base + "/?utm_source=instagram");
     await p.evaluate(() => document.fonts.ready);
-    await p
-      .locator(".stage:visible .tube-img")
-      .first()
-      .evaluate((im) => im.decode());
-    assert.equal(await p.locator(".stage:visible").count(), mobile ? 1 : 3);
+    await p.locator(".target-2").waitFor();
+    assert.equal(await p.locator(".target").count(), 3);
+    if (width === 1440)
+      await p.locator(".posters.rendered").waitFor({ state: "attached" });
     assert.ok(
       await p.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -70,18 +69,16 @@ try {
     );
     await p.screenshot({ path: "test-results/home-" + width + ".png" });
     const initialMetrics = await p.evaluate(() => ({ ...window.metrics }));
-    if (mobile) {
-      await p.locator(".mobile-picker").getByText("dogi.02").click();
-    }
-    await p.locator(".piece-1 .stage").click();
+    await p.locator(".target-1").click();
     await p.getByRole("heading", { name: "dogi.02", exact: true }).waitFor();
-    if (!mobile) {
-      await p.locator(".model-ready").waitFor();
-      await p.waitForTimeout(1700);
+    await p.locator(".focus-panel summary").click();
+    assert.equal(await p.locator(".focus-panel li").count(), 8);
+    if (width === 1440) {
+      await p.locator('[data-phase="CONTENT"]').waitFor();
       await p.screenshot({ path: "test-results/unpack.png" });
     }
     if (width === 320) assert.equal(await p.locator("canvas").count(), 0);
-    await p.getByRole("button", { name: "В корзину", exact: true }).click();
+    await p.locator(".focus-buy .black").click();
     await p.getByRole("button", { name: "Увеличить dogi.02" }).click();
     await p.getByRole("button", { name: "Уменьшить dogi.02" }).click();
     await p.getByRole("button", { name: "Закрыть", exact: true }).click();
@@ -115,7 +112,16 @@ try {
     }
     await p.getByRole("button", { name: "Закрыть", exact: true }).click();
     await p.getByRole("button", { name: "Вся коллекция" }).click();
-    await p.getByRole("link", { name: "Сравнить боксы" }).click();
+    await p.getByRole("link", { name: "Выбрать свой бокс" }).click();
+    await p.locator("#compare .switcher").getByText("dogi.03").click();
+    assert.match(
+      await p.locator("#compare .weight-info").innerText(),
+      /10 видов/,
+    );
+    assert.match(
+      await p.locator("#inside .ingredient-roll").innerText(),
+      /Бычий корень/,
+    );
     await p.locator("#delivery summary").first().click();
     assert.equal(await p.locator("#delivery details[open]").count(), 1);
     assert.deepEqual(errors, []);

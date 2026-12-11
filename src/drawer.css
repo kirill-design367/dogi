@@ -1,0 +1,167 @@
+.modal {
+  border: 0;
+  background: var(--paper);
+  color: var(--ink);
+  width: min(490px, 100vw);
+  height: 100dvh;
+  max-height: 100dvh;
+  max-width: 100vw;
+  margin: 0 0 0 auto;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.modal[open] {
+  animation: enter 0.25s ease-out;
+}
+.modal::backdrop {
+  background: #15151065;
+}
+@keyframes enter {
+  from {
+    transform: translateX(40px);
+    opacity: 0.4;
+  }
+}
+.dialog-head {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: var(--paper);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 24px;
+  border-bottom: 1px solid var(--line);
+}
+.dialog-head strong {
+  font-size: 20px;
+  letter-spacing: -0.045em;
+}
+.dialog-content,
+.menu-links {
+  padding: 24px 24px max(28px, env(safe-area-inset-bottom));
+}
+.dialog-content > p {
+  line-height: 1.6;
+  margin-bottom: 16px;
+}
+.dialog-content h2 {
+  font-size: 36px;
+  margin: 24px 0;
+}
+.dialog-content .follow {
+  margin: 18px 0;
+}
+.bag-line {
+  display: grid;
+  grid-template-columns: 65px 1fr auto;
+  align-items: center;
+  gap: 15px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.bag-line h3 {
+  font-size: 25px;
+  letter-spacing: -0.07em;
+}
+.bag-line small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.bag-photo {
+  height: 95px;
+  display: grid;
+  place-items: center;
+  background: var(--stone);
+}
+.bag-photo .tube-img {
+  height: 75px;
+}
+.quantity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 7px;
+}
+.quantity button {
+  border: 1px solid var(--line);
+  width: 30px;
+  height: 30px;
+}
+.total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  margin: 24px 0;
+  font-size: 15px;
+}
+.total.big {
+  font-size: 22px;
+  letter-spacing: -0.04em;
+}
+.notice {
+  padding: 12px 14px;
+  background: var(--stone);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.dialog-content fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.dialog-content label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  margin: 14px 0;
+}
+.dialog-content input:not([type="checkbox"]),
+.dialog-content select {
+  display: block;
+  width: 100%;
+  background: #fff;
+  margin-top: 5px;
+  border: 1px solid #bfbfb7;
+  border-radius: 2px;
+  padding: 10px 12px;
+  min-height: 44px;
+  font-size: 16px;
+}
+.dialog-content .checkbox {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-weight: 450;
+}
+.checkbox input {
+  margin: 3px 0;
+}
+.error {
+  padding: 12px;
+  border: 1px solid var(--ink);
+}
+.menu-links a {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 15px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 23px;
+}
+.timeline {
+  margin: 20px 0;
+}
+.timeline li {
+  font-size: 13px;
+  margin-bottom: 5px;
+}
+.timeline ol {
+  padding: 12px 0 0 20px;
+}
+.timeline small {
+  display: block;
+  color: var(--muted);
+}
