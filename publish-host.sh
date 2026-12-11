@@ -43,6 +43,8 @@ else
   cp -R "$src/dist/." "$doc/dogi-builds/$id/"
   "$php" -r 'file_put_contents($argv[1],"<?php require ".var_export($argv[2],true).";\n");' "$doc/dogi-builds/$id/api/index.php" "$src/dist/api/index.php"
   printf '%s\n' "$id" > "$doc/dogi-builds/$id/revision.txt"
+  find "$doc/dogi-builds/$id" -type d -exec chmod 755 {} +
+  find "$doc/dogi-builds/$id" -type f -exec chmod 644 {} +
   unlink "$pkg/site.tgz"
 fi
 base=https://dogibox.shop
