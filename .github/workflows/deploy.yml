@@ -116,3 +116,13 @@ jobs:
           done
           echo "::error::Live release check failed on dogibox.shop. Observed revision $active. Check REG.RU receiver and ~/.dogi/receive.log."
           exit 1
+  availability:
+    if: github.ref == 'refs/heads/main' && inputs.operation != 'rollback'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check public DNS, TLS, redirects and mobile responses
+        run: bash scripts/availability.sh

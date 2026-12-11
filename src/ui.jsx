@@ -1,4 +1,6 @@
-import React, { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
+import { lockPage } from "./motion";
+import React, { useLayoutEffect, useRef } from "react";
 export const number = (n) => new Intl.NumberFormat("ru-RU").format(n);
 export const money = (n) => number(n) + " ₽";
 export function Icon({ name = "arrow", size = 19, ...props }) {
@@ -81,19 +83,19 @@ export function Modal({ title, children, onClose, variant = "drawer" }) {
   const ref = useRef(null);
   const close = useRef(onClose);
   close.current = onClose;
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current,
       original = document.activeElement,
-      old = document.body.style.overflow;
+      unlock = lockPage();
     dialog.showModal();
-    document.body.style.overflow = "hidden";
+
     return () => {
       dialog.close();
-      document.body.style.overflow = old;
+      unlock();
       original?.focus?.({ preventScroll: true });
     };
   }, []);
-  return (
+  return createPortal(
     <dialog
       ref={ref}
       data-lenis-prevent=""
@@ -123,7 +125,8 @@ export function Modal({ title, children, onClose, variant = "drawer" }) {
         </button>
       </div>
       {children}
-    </dialog>
+    </dialog>,
+    document.body,
   );
 }
 export async function api(route, { body, headers = {}, signal } = {}) {
@@ -147,13 +150,13 @@ export async function api(route, { body, headers = {}, signal } = {}) {
 }
 export function readStorage(storage, key, initial) {
   try {
-    return JSON.parse(storage.getItem(key)) ?? initial;
+    return JSON.parse(window[storage].getItem(key)) ?? initial;
   } catch {
     return initial;
   }
 }
 export function save(storage, key, value) {
   try {
-    storage.setItem(key, JSON.stringify(value));
+    window[storage].setItem(key, JSON.stringify(value));
   } catch {}
 }

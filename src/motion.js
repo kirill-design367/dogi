@@ -12,6 +12,20 @@ export const lite = () =>
   navigator.deviceMemory <= 2 ||
   navigator.hardwareConcurrency <= 2;
 let scroll;
+// Lock one scrolling element. A disappearing scrollbar resizes the Three viewport.
+export function lockPage() {
+  const root = document.documentElement;
+  const gutter = window.innerWidth - root.clientWidth;
+  if (gutter && !CSS.supports("scrollbar-gutter: stable"))
+    root.style.paddingRight = gutter + "px";
+  root.toggleAttribute("data-modal", true);
+  scroll?.stop();
+  return () => {
+    root.removeAttribute("data-modal");
+    root.style.removeProperty("padding-right");
+    scroll?.start();
+  };
+}
 export function goTo(id) {
   requestAnimationFrame(() => {
     const target = document.getElementById(id);
@@ -34,16 +48,8 @@ export function useScroll() {
       const tick = (time) => lenis.raf(time * 1000);
       gsap.ticker.add(tick);
       lenis.on("scroll", ScrollTrigger.update);
-      const lock = new MutationObserver(() => {
-        if (document.querySelector("dialog[open]")) lenis.stop();
-        else lenis.start();
-      });
-      lock.observe(document.body, {
-        attributes: true,
-        attributeFilter: ["style"],
-      });
+      if (document.documentElement.hasAttribute("data-modal")) lenis.stop();
       return () => {
-        lock.disconnect();
         scroll = null;
         gsap.ticker.remove(tick);
         lenis.destroy();

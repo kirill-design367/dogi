@@ -37,7 +37,7 @@ export default function Cart({
   refresh,
 }) {
   const [last, setLast] = useState(() =>
-    readStorage(sessionStorage, "dogi.order", null),
+    readStorage("sessionStorage", "dogi.order", null),
   );
   const [step, setStep] = useState(() =>
     last && !Object.values(cart).some(Boolean) ? "order" : "bag",
@@ -51,7 +51,7 @@ export default function Cart({
   const lines = products.filter((p) => cart[p.id] > 0),
     total = lines.reduce((n, p) => n + p.price * cart[p.id], 0);
   const remember = (o) => {
-    save(sessionStorage, "dogi.order", o);
+    save("sessionStorage", "dogi.order", o);
     setLast(o);
   };
   useEffect(() => {
@@ -95,7 +95,7 @@ export default function Cart({
         items: Object.fromEntries(lines.map((p) => [p.id, cart[p.id]])),
         expectedTotal: total,
         consent,
-        utm: readStorage(sessionStorage, "dogi.utm", {}),
+        utm: readStorage("sessionStorage", "dogi.utm", {}),
       };
       const serial = JSON.stringify(data);
       let key;
@@ -105,9 +105,9 @@ export default function Cart({
           new TextEncoder().encode(serial),
         );
         const hash = Array.from(new Uint8Array(digest)).join(".");
-        const saved = readStorage(sessionStorage, "dogi.attempt", null);
+        const saved = readStorage("sessionStorage", "dogi.attempt", null);
         key = saved?.hash === hash ? saved.key : uniqueId();
-        save(sessionStorage, "dogi.attempt", { key, hash });
+        save("sessionStorage", "dogi.attempt", { key, hash });
       } else {
         if (retry.current?.serial !== serial)
           retry.current = { serial, key: uniqueId() };
@@ -118,7 +118,7 @@ export default function Cart({
         headers: { "Idempotency-Key": key },
       });
       remember(o);
-      save(sessionStorage, "dogi.attempt", null);
+      save("sessionStorage", "dogi.attempt", null);
       clear();
       setCustomer({ pickup: "" });
       setStep("order");

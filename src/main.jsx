@@ -25,7 +25,7 @@ function App() {
     [selected, setSelected] = useState(activeProduct),
     [panel, setPanel] = useState("");
   const [cart, setCart] = useState(() => {
-    const a = readStorage(localStorage, "dogi.cart", {});
+    const a = readStorage("localStorage", "dogi.cart", {});
     return Object.fromEntries(
       initial
         .filter((p) => Number.isInteger(a?.[p.id]) && a[p.id] > 0)
@@ -52,12 +52,12 @@ function App() {
       if (url.searchParams.get(k))
         utm[k] = url.searchParams.get(k).slice(0, 160);
     }
-    if (Object.keys(utm).length) save(sessionStorage, "dogi.utm", utm);
+    if (Object.keys(utm).length) save("sessionStorage", "dogi.utm", utm);
     const handleHash = () => setSelected(activeProduct());
     window.addEventListener("hashchange", handleHash);
     return () => window.removeEventListener("hashchange", handleHash);
   }, []);
-  useEffect(() => save(localStorage, "dogi.cart", cart), [cart]);
+  useEffect(() => save("localStorage", "dogi.cart", cart), [cart]);
   function choose(id) {
     setSelected(id);
     if (location.hash !== "#" + (id || "collection"))
