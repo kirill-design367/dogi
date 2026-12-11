@@ -1,13 +1,21 @@
-import React, { lazy, Suspense, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Collection } from "./Collection";
 import { useScroll, goTo } from "./motion";
 import { Editorial } from "./Editorial";
-import { Wordmark, Icon, Modal, api, readStorage, save } from "./ui";
+import {
+  Wordmark,
+  AnimatedButton,
+  Icon,
+  Modal,
+  api,
+  readStorage,
+  save,
+} from "./ui";
 import initial from "../database/catalog.json";
 import "./style.css";
 import "./chapters.css";
-const Cart = lazy(() => import("./Cart"));
+import Cart from "./Cart";
 const links = [
   ["inside", "Что внутри"],
   ["about", "Мир DOGI"],
@@ -22,7 +30,7 @@ function activeProduct() {
 function App() {
   useScroll();
   const [products, setProducts] = useState(initial),
-    [selected, setSelected] = useState(activeProduct),
+    [selected, setSelected] = useState(() => activeProduct() || initial[0].id),
     [panel, setPanel] = useState("");
   const [cart, setCart] = useState(() => {
     const a = readStorage("localStorage", "dogi.cart", {});
@@ -53,16 +61,29 @@ function App() {
         utm[k] = url.searchParams.get(k).slice(0, 160);
     }
     if (Object.keys(utm).length) save("sessionStorage", "dogi.utm", utm);
-    const handleHash = () => setSelected(activeProduct());
+    const handleHash = () => {
+      if (!location.hash) return;
+      const product = activeProduct(),
+        section = location.hash.slice(1);
+      history.replaceState(
+        history.state,
+        "",
+        location.pathname + location.search,
+      );
+      if (product) choose(product);
+      else if (
+        ["collection", "compare", ...links.map(([id]) => id)].includes(section)
+      )
+        goTo(section, true);
+    };
+    handleHash();
     window.addEventListener("hashchange", handleHash);
     return () => window.removeEventListener("hashchange", handleHash);
   }, []);
   useEffect(() => save("localStorage", "dogi.cart", cart), [cart]);
   function choose(id) {
-    setSelected(id);
-    if (location.hash !== "#" + (id || "collection"))
-      history.pushState(null, "", "#" + (id || "collection"));
-    goTo("collection");
+    if (id) setSelected(id);
+    goTo(id ? "inside" : "collection");
   }
   function update(id, n) {
     setCart((old) => {
@@ -78,20 +99,13 @@ function App() {
     update(id, Math.min((cart[id] || 0) + quantity, avail));
     setPanel("bag");
   }
-  const [compact, setCompact] = useState(false);
-  useEffect(() => {
-    const sync = () => setCompact(window.scrollY > 60);
-    sync();
-    window.addEventListener("scroll", sync, { passive: true });
-    return () => window.removeEventListener("scroll", sync);
-  }, []);
   const count = Object.values(cart).reduce((a, b) => a + b, 0);
   return (
     <>
       <a className="skip" href="#collection">
         К коллекции
       </a>
-      <header className={"header" + (compact ? " compact" : "")}>
+      <header className="header">
         <div className="header-inner wrap">
           <a
             href="#collection"
@@ -112,11 +126,14 @@ function App() {
             ))}
           </nav>
           <div className="header-actions">
-            <button className="cart-button" onClick={() => setPanel("bag")}>
+            <AnimatedButton
+              className="cart-button"
+              onClick={() => setPanel("bag")}
+            >
               <Icon name="bag" size={18} />
               <span>Корзина</span>
               <b>{count}</b>
-            </button>
+            </AnimatedButton>
             <button
               className="menu-button"
               aria-label="Открыть меню"
@@ -128,13 +145,14 @@ function App() {
         </div>
       </header>
       <main>
-        <Collection
+        <Collection products={products} select={choose} />
+        <Editorial
+          box={selected}
+          setBox={setSelected}
           products={products}
-          selected={selected}
-          select={choose}
+          choose={choose}
           add={add}
         />
-        <Editorial products={products} choose={choose} add={add} />
       </main>
       {panel === "menu" && (
         <Modal title="Меню" onClose={() => setPanel("")}>
@@ -143,8 +161,10 @@ function App() {
               <a
                 href={"#" + id}
                 key={id}
-                onClick={() => {
+                onClick={(e) => {
+                  e.preventDefault();
                   setPanel("");
+                  goTo(id);
                 }}
               >
                 {t}
@@ -155,20 +175,18 @@ function App() {
         </Modal>
       )}
       {panel === "bag" && (
-        <Suspense fallback={null}>
-          <Cart
-            products={products}
-            cart={cart}
-            update={update}
-            clear={() => setCart({})}
-            onClose={() => setPanel("")}
-            onBrowse={() => {
-              setPanel("");
-              choose(null);
-            }}
-            refresh={refresh}
-          />
-        </Suspense>
+        <Cart
+          products={products}
+          cart={cart}
+          update={update}
+          clear={() => setCart({})}
+          onClose={() => setPanel("")}
+          onBrowse={() => {
+            setPanel("");
+            choose(null);
+          }}
+          refresh={refresh}
+        />
       )}
     </>
   );

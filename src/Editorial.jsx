@@ -1,9 +1,9 @@
 import React, { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { Icon, Wordmark, money, number, Modal } from "./ui";
+import { Icon, AnimatedButton, Wordmark, money, number, Modal } from "./ui";
 import { StudioBoundary, Switcher } from "./Collection";
 import { lite, useChapterMotion } from "./motion";
+import Reviews from "./ReviewFeed";
 const Studio = lazy(() => import("./Model"));
-const Reviews = lazy(() => import("./ReviewFeed"));
 const questions = [
   [
     "Сколько стоит доставка?",
@@ -24,7 +24,7 @@ const questions = [
 ];
 function Lines({ children }) {
   return (
-    <h2 data-lines>
+    <h2 data-lines tabIndex={-1}>
       {children.map((t) => (
         <span className="line" key={t}>
           <span>{t}</span>
@@ -35,14 +35,16 @@ function Lines({ children }) {
 }
 function Buy({ product, add }) {
   return (
-    <button
+    <AnimatedButton
       className="btn black direct-buy"
       disabled={product.available === 0}
       onClick={() => add(product.id)}
     >
       {product.available === 0 ? "Нет в наличии" : "В корзину"} —{" "}
-      <span key={product.id}>{money(product.price)}</span>
-    </button>
+      <span className="price" key={product.id}>
+        {money(product.price)}
+      </span>
+    </AnimatedButton>
   );
 }
 function Album() {
@@ -67,7 +69,6 @@ function Album() {
       <p className="world-note">
         Иногда для счастья достаточно маленького кусочка.
       </p>
-      <small>Мир DOGI · Концептуальные изображения</small>
     </section>
   );
 }
@@ -81,7 +82,7 @@ function Faq({ title, answer }) {
         aria-controls={uid}
         onClick={() => toggle(!open)}
       >
-        {title}
+        <span>{title}</span>
         <i aria-hidden="true" />
       </button>
       <div id={uid} aria-hidden={!open}>
@@ -134,26 +135,10 @@ function Signature() {
     </div>
   );
 }
-export function Editorial({ products, choose, add }) {
-  const [box, setBox] = useState(products[0].id),
-    [legal, setLegal] = useState(""),
-    [near, setNear] = useState(false);
-  const page = useRef(null),
-    reviews = useRef(null);
+export function Editorial({ products, choose, add, box, setBox }) {
+  const [legal, setLegal] = useState("");
+  const page = useRef(null);
   useChapterMotion(page);
-  useEffect(() => {
-    const ob = new IntersectionObserver(
-      ([e]) => {
-        if (e.isIntersecting) {
-          setNear(true);
-          ob.disconnect();
-        }
-      },
-      { rootMargin: "500px" },
-    );
-    ob.observe(reviews.current);
-    return () => ob.disconnect();
-  }, []);
   const index = products.findIndex((v) => v.id === box),
     p = products[index];
   const rows = products.reduce(
@@ -265,12 +250,8 @@ export function Editorial({ products, choose, add }) {
         </p>
       </section>
       <Album />
-      <div id="reviews" ref={reviews} className="reviews-slot">
-        {near && (
-          <Suspense fallback={null}>
-            <Reviews />
-          </Suspense>
-        )}
+      <div id="reviews" className="reviews-slot">
+        <Reviews />
       </div>
       <section id="delivery" className="delivery">
         <Icon name="truck" size={38} />
@@ -285,9 +266,9 @@ export function Editorial({ products, choose, add }) {
         <Signature />
         <div className="final-invite">
           <h2>Для тех, у кого хороший вкус.</h2>
-          <button className="btn black" onClick={() => choose(null)}>
+          <AnimatedButton className="btn black" onClick={() => choose(null)}>
             Выбрать свой DOGI <Icon name="diagonal" size={17} />
-          </button>
+          </AnimatedButton>
         </div>
         <nav className="legal-links" aria-label="Контакты и документы">
           <a

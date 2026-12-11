@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import gsap from "gsap";
 import { Modal, api } from "./ui";
-import { demoReviews } from "./demoReviews";
+import { albumCards } from "./albumCards";
 import { lite, calm } from "./motion";
 
 // Rays fan out from a protected central area. Opposite pairs enter at different times.
@@ -100,14 +100,27 @@ function Flight({ items, open, reading }) {
       aria-label="Отзывы"
     >
       <div className="review-title">
-        <h2>От вас.</h2>
-        {items[0].demo && <span>Демонстрационные отзывы</span>}
-        {!staticView && (
-          <button aria-pressed={paused} onClick={() => setPaused(!paused)}>
-            {paused ? "▶ Продолжить" : "Ⅱ Пауза"}
-          </button>
-        )}
+        <h2>Ваши отзывы</h2>
       </div>
+      {!staticView && (
+        <button
+          className="motion-toggle"
+          aria-label={paused ? "Продолжить движение" : "Остановить движение"}
+          onClick={() => setPaused(!paused)}
+        >
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 20 20"
+            aria-hidden="true"
+            fill="currentColor"
+          >
+            <path
+              d={paused ? "M6 3L17 10 6 17Z" : "M5 4h3v12H5zM12 4h3v12h-3z"}
+            />
+          </svg>
+        </button>
+      )}
       <div
         ref={stage}
         className="flight"
@@ -127,7 +140,9 @@ function Flight({ items, open, reading }) {
             onPointerLeave={() => setHover(false)}
             onClick={() => open(item)}
             aria-label={
-              (item.demo ? "Демо. " : "") + "Отзыв о боксе · " + item.pet_name
+              item.editorial
+                ? "Мир DOGI · " + item.body
+                : "Отзыв о боксе · " + item.pet_name
             }
           >
             {item.photo ? (
@@ -135,10 +150,11 @@ function Flight({ items, open, reading }) {
             ) : (
               <>
                 <span>{item.body}</span>
-                <strong>{item.pet_name}</strong>
+                {(item.caption || item.pet_name) && (
+                  <strong>{item.caption || item.pet_name}</strong>
+                )}
               </>
             )}
-            {item.demo && <small>Демо</small>}
           </button>
         ))}
       </div>
@@ -146,16 +162,15 @@ function Flight({ items, open, reading }) {
   );
 }
 export default function ReviewFeed() {
-  const [items, setItems] = useState(null),
-    [current, open] = useState(null),
-    [retry, setRetry] = useState(0);
+  const [items, setItems] = useState(albumCards),
+    [current, open] = useState(null);
   useEffect(() => {
     const control = new AbortController();
     api("reviews", { signal: control.signal })
       .then((rows) =>
         setItems(
           rows.length
-            ? rows.map((row) => {
+            ? rows.slice(0, 16).map((row) => {
                 const media = /^\/media\/reviews\/[\w.-]+$/.test(row.media_path)
                   ? row.media_path
                   : null;
@@ -165,39 +180,32 @@ export default function ReviewFeed() {
                   video: row.media_type === "video" ? media : null,
                 };
               })
-            : demoReviews,
+            : albumCards,
         ),
       )
-      .catch((e) => {
-        if (e.name !== "AbortError") setItems(false);
+      .catch(() => {
+        /* Keep the local album if the reviews service is offline. */
       });
     return () => control.abort();
-  }, [retry]);
-  if (items === false)
-    return (
-      <button className="btn" onClick={() => setRetry(retry + 1)}>
-        Загрузить отзывы ещё раз
-      </button>
-    );
-  if (!items) return null;
+  }, []);
   return (
     <>
       <Flight items={items} open={open} reading={!!current} />
       {current && (
         <Modal
-          title={current.demo ? "Демонстрационный отзыв" : "Отзыв"}
+          title={current.editorial ? "Мир DOGI" : "Отзыв"}
           onClose={() => open(null)}
           variant="story-modal"
         >
           <div className="dialog-content">
             {current.photo && (
-              <img src={current.photo} alt={current.pet_name} />
+              <img src={current.photo} alt={current.pet_name || current.body} />
             )}
             {current.video && (
               <video controls playsInline src={current.video} />
             )}
             <blockquote>{current.body}</blockquote>
-            <p>{current.pet_name}</p>
+            <p>{current.caption || current.pet_name}</p>
           </div>
         </Modal>
       )}

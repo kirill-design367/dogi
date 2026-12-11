@@ -35,9 +35,55 @@
     />
     <link rel="icon" href="/media/dogi.svg" />
     <title>DOGI — Лакомства с хорошим вкусом.</title>
+    <style>
+      .boot {
+        animation: boot 0.3s 0.65s backwards;
+      }
+      @keyframes boot {
+        from {
+          opacity: 0;
+        }
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main
+        class="boot"
+        style="
+          font: 16px system-ui;
+          text-align: center;
+          color: #171717;
+          padding: 10vh 5vw;
+        "
+      >
+        <img
+          alt="DOGI"
+          width="108"
+          style="margin: 0 auto"
+          src="/media/dogi.svg"
+        />
+        <h1
+          style="
+            font: 500 clamp(32px, 6vw, 72px)/1 system-ui;
+            letter-spacing: -0.06em;
+            margin: 5vh auto;
+          "
+        >
+          Лакомства с хорошим вкусом.
+        </h1>
+        <img
+          alt="Бокс DOGI"
+          width="110"
+          style="margin: 0 auto"
+          src="/media/tube-220.webp"
+        />
+        <p style="margin: 4vh auto">Натуральные мясные лакомства для собак.</p>
+        <a href="/" style="text-decoration: underline"
+          >Загрузить магазин ещё раз</a
+        >
+      </main>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

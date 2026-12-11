@@ -1,0 +1,25 @@
+// Editorial cards for an empty review feed. No customer names or endorsements.
+export const albumCards = [
+  ["Ждать у двери", "moment-0"],
+  ["500 г", "", "dogi.01"],
+  ["Поймать взгляд", "moment-2"],
+  ["Шорох пакета", "moment-1"],
+  ["Время гулять"],
+  ["Бежать навстречу", "moment-4"],
+  ["Маленький подарок", "moment-5"],
+  ["Для тех, кого любят."],
+  ["Вместе дома", "editorial-640"],
+  ["900 г", "", "dogi.02"],
+  ["Улыбаться", "moment-3"],
+  ["С прогулки домой"],
+  ["Внутри бокса", "treats-640"],
+  ["1 300 г", "", "dogi.03"],
+  ["Любимый маршрут"],
+  ["Хороший вкус"],
+].map(([body, image, caption], index) => ({
+  id: "album-" + index,
+  editorial: true,
+  body,
+  caption,
+  photo: image && "/media/" + image + ".webp",
+}));

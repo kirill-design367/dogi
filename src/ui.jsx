@@ -37,6 +37,23 @@ export function Icon({ name = "arrow", size = 19, ...props }) {
     </svg>
   );
 }
+export function AnimatedButton({
+  as: Element = "button",
+  children,
+  className = "",
+  ...props
+}) {
+  return (
+    <Element {...props} className={"animated-button " + className}>
+      <span className="roll-mask">
+        <span className="roll-label">{children}</span>
+        <span className="roll-label" aria-hidden="true">
+          {children}
+        </span>
+      </span>
+    </Element>
+  );
+}
 export function Wordmark() {
   return (
     <img

@@ -3,7 +3,6 @@ import { useLoader, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { SVGLoader } from "three/addons/loaders/SVGLoader.js";
 import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
 
 const cache = new WeakMap();
 function logoGeometry(svg) {
@@ -55,16 +54,19 @@ export function DogiLogo3D({ footer = false, visible }) {
       }
       invalidate();
     }
-    const trigger = ScrollTrigger.create({
-      trigger: host,
-      start: footer ? "top bottom" : "top top",
-      end: footer ? "bottom 87%" : "bottom top",
-      onUpdate: (self) => {
-        tilt.scroll = self.progress;
-        draw();
+    // Animate a continuous proxy on GSAP's ticker. Only draw writes to the mesh.
+    const animation = gsap.to(tilt, {
+      scroll: 1,
+      ease: "none",
+      onUpdate: draw,
+      scrollTrigger: {
+        trigger: host,
+        start: footer ? "top bottom" : "top top",
+        end: footer ? "clamp(bottom 87%)" : "bottom top",
+        scrub: footer ? 0.48 : 0.25,
       },
     });
-    tilt.scroll = trigger.progress;
+    animation.progress(animation.scrollTrigger.progress);
     draw();
     const move = gsap.quickTo(tilt, "pointer", {
       duration: 0.64,
@@ -82,7 +84,8 @@ export function DogiLogo3D({ footer = false, visible }) {
       host.removeEventListener("pointermove", point);
       host.removeEventListener("pointerleave", reset);
       move.tween.kill();
-      trigger.kill();
+      animation.scrollTrigger.kill();
+      animation.kill();
     };
   }, [visible, gl, invalidate, footer]);
   return (

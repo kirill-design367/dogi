@@ -26,12 +26,32 @@ export function lockPage() {
     scroll?.start();
   };
 }
-export function goTo(id) {
+export function goTo(id, instant = false) {
   requestAnimationFrame(() => {
-    const target = document.getElementById(id);
-    if (!target) return;
-    if (scroll) scroll.scrollTo(target, { force: true });
-    else target.scrollIntoView({ behavior: calm() ? "instant" : "smooth" });
+    const section = document.getElementById(id);
+    if (!section) return;
+    const target =
+      id === "inside" && matchMedia("(max-width: 719px)").matches
+        ? section.querySelector(".inside-copy")
+        : section;
+    const top =
+      id === "collection"
+        ? 0
+        : Math.max(
+            0,
+            window.scrollY +
+              target.getBoundingClientRect().top -
+              document.querySelector("header").offsetHeight -
+              10,
+          );
+    if (scroll) scroll.scrollTo(top, { force: true, immediate: instant });
+    else
+      window.scrollTo({
+        top,
+        behavior: instant || calm() ? "instant" : "smooth",
+      });
+    if (id === "inside")
+      section.querySelector("h2").focus({ preventScroll: true });
   });
 }
 export function useScroll() {
@@ -69,7 +89,6 @@ export function useScroll() {
       const id = link.hash.slice(1);
       if (!document.getElementById(id)) return;
       e.preventDefault();
-      history.pushState(null, "", link.hash);
       goTo(id);
     };
     document.addEventListener("click", anchor);

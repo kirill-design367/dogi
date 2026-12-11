@@ -1,5 +1,14 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Modal, Icon, Tube, api, money, readStorage, save } from "./ui";
+import {
+  Modal,
+  AnimatedButton,
+  Icon,
+  Tube,
+  api,
+  money,
+  readStorage,
+  save,
+} from "./ui";
 const statuses = {
   pending: "Ожидает тестовой оплаты",
   test_paid: "Тестовая оплата подтверждена",
@@ -193,21 +202,21 @@ export default function Cart({
                   <strong>Итого</strong>
                   <strong>{money(total)}</strong>
                 </div>
-                <button
+                <AnimatedButton
                   className="btn black full"
                   onClick={() => move("checkout")}
                 >
                   Оформить заказ <Icon />
-                </button>
+                </AnimatedButton>
               </>
             ) : (
               <>
                 <h2>
                   Корзина пуста<span>.</span>
                 </h2>
-                <button className="btn black" onClick={onBrowse}>
+                <AnimatedButton className="btn black" onClick={onBrowse}>
                   Выбрать бокс <Icon />
-                </button>
+                </AnimatedButton>
               </>
             )}{" "}
             {last && (
@@ -280,10 +289,10 @@ export default function Cart({
                   <strong>Итого</strong>
                   <strong>{money(total)}</strong>
                 </div>
-                <button className="btn black full">
+                <AnimatedButton className="btn black full">
                   {busy ? "Оформляем…" : "Подтвердить заказ"}
                   <Icon />
-                </button>
+                </AnimatedButton>
               </fieldset>
             </form>
           </>
@@ -306,13 +315,13 @@ export default function Cart({
             </p>
             {last.status === "pending" && (
               <>
-                <button
+                <AnimatedButton
                   disabled={busy}
                   className="btn black full"
                   onClick={() => pay("test_paid")}
                 >
                   Проверить успешную оплату <Icon />
-                </button>
+                </AnimatedButton>
                 <button
                   disabled={busy}
                   className="underlink follow"

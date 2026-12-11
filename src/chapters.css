@@ -59,7 +59,6 @@
 .ingredient-roll li span:not(:nth-child(2)),
 .inside-buy > span,
 .physical-size,
-.world small,
 .legal-links {
   color: var(--muted);
   font-size: clamp(13px, 1vw, 17px);
@@ -81,7 +80,7 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.direct-buy span,
+.direct-buy .price,
 .weight-info h3 {
   animation: reveal-number 0.48s var(--ease);
 }
@@ -242,10 +241,6 @@
   letter-spacing: -0.05em;
   line-height: 1.1;
 }
-.world small {
-  grid-area: 23/1/24/8;
-  margin-top: 3vw;
-}
 .reviews-slot {
   min-height: clamp(520px, 83svh, 1024px);
   margin-inline: var(--pad);
@@ -268,17 +263,26 @@
   z-index: 2;
   white-space: nowrap;
 }
-.review-title span {
-  display: block;
-  font-size: 13px;
-  margin-top: 14px;
+.review-title h2 {
+  font-size: clamp(34px, 5vw, 94px);
 }
-.review-title button {
-  background: #ffffff23;
-  padding: 11px 17px;
-  border-radius: var(--control);
-  font-size: 14px;
-  margin-top: 16px;
+.motion-toggle {
+  position: absolute;
+  bottom: 20px;
+  right: 20px;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  background: rgba(39, 39, 39, 0.8);
+  color: white;
+  border: 1px solid #ffffff40;
+  border-radius: 50%;
+  transition: transform 0.4s var(--ease);
+}
+.motion-toggle:hover {
+  transform: scale(1.04);
 }
 .flight {
   position: absolute;
@@ -298,13 +302,6 @@
   padding: 5% 7%;
   pointer-events: none;
 }
-.review-title button {
-  pointer-events: auto;
-}
-.voices:not(.still) .review-title:has(button:focus-visible) {
-  opacity: 1;
-}
-
 .story-card {
   position: absolute;
   left: 50%;
@@ -337,17 +334,12 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.story-card strong,
-.story-card small {
+.story-card strong {
   font-size: max(0.61em, 12px);
   font-weight: 500;
   letter-spacing: -0.02em;
   display: inline-block;
   margin-top: 1.4em;
-}
-.story-card small {
-  float: right;
-  opacity: 0.8;
 }
 .story-card.photo {
   padding: 0;
@@ -357,16 +349,6 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-}
-.photo small {
-  position: absolute;
-  left: 12px;
-  bottom: 12px;
-  border-radius: 8px;
-  padding: 5px 8px;
-  background: #171717cc;
-  color: white;
-  opacity: 1;
 }
 .story-card.shape-1 {
   background: var(--kraft);
@@ -432,26 +414,42 @@
   font-size: clamp(40px, 5.6vw, 110px);
 }
 .faq-cloud {
-  display: grid;
-  max-width: 690px;
-  margin: 46px auto 0;
-  gap: 9px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  max-width: 820px;
+  margin: 36px auto 0;
+  gap: 12px;
   text-align: left;
 }
 .question {
-  background: #f0f0ec;
-  border-radius: var(--control);
+  color: white;
+  background: var(--ink);
+  border-radius: 34px;
   overflow: hidden;
+  flex: 0 1 auto;
+  max-width: 100%;
+  transition: border-radius 0.45s var(--ease);
+}
+.question:has([aria-expanded="true"]) {
+  border-radius: 24px;
 }
 .question button {
-  padding: 19px 24px;
-  width: 100%;
-  font-size: clamp(16px, 1.4vw, 22px);
+  color: white;
+  padding: 17px 22px;
   display: flex;
+  width: 100%;
   align-items: center;
+  gap: 24px;
   justify-content: space-between;
   text-align: left;
   letter-spacing: -0.03em;
+  font-size: clamp(16px, 1.25vw, 20px);
+}
+.question > div > div {
+  width: 0;
+  min-width: 100%;
 }
 .question button:focus-visible {
   outline-offset: -3px;
@@ -488,9 +486,10 @@
   overflow: hidden;
 }
 .question p {
-  padding: 0 42px 22px 24px;
+  padding: 0 22px 22px;
   line-height: 1.5;
-  color: #555550;
+  color: #e7e6e1;
+  font-size: 15px;
   opacity: 0;
   transform: translateY(-8px);
   transition:
@@ -619,11 +618,6 @@
     grid-area: 10/9/14/13;
     font-size: 3.7vw;
   }
-  .world small {
-    grid-area: 23/1/24/13;
-    margin-top: 5vw;
-    font-size: 12px;
-  }
   .reviews-slot {
     margin-inline: 12px;
   }
@@ -631,11 +625,9 @@
     border-radius: 24px;
   }
   .review-title h2 {
-    font-size: 14vw;
+    font-size: 10.8vw;
   }
-  .review-title span {
-    font-size: 12px;
-  }
+
   .flight .story-card {
     font-size: 14px;
     border-radius: 14px;
@@ -644,7 +636,6 @@
   .flight .story-card:not(.photo) {
     padding: 12px;
   }
-  .story-card small,
   .story-card strong {
     font-size: 10px;
   }
@@ -653,6 +644,10 @@
   }
   .faq-cloud {
     margin-top: 28px;
+  }
+  .question {
+    width: 100%;
+    max-width: 440px;
   }
   .question button {
     padding: 16px 18px;

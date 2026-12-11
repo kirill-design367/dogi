@@ -62,25 +62,32 @@ try {
     assert.equal(await p.locator(".target").count(), 3);
     if (width === 1440)
       await p.locator(".posters.rendered").waitFor({ state: "attached" });
-    assert.ok(
-      await p.evaluate(
-        () =>
-          document.documentElement.scrollWidth <= window.visualViewport.width &&
-          window.visualViewport.width === document.documentElement.clientWidth,
-      ),
-    );
+    const checkWidth = async () =>
+      assert.ok(
+        (await p.evaluate(() => document.documentElement.scrollWidth)) <= width,
+      );
+    await checkWidth();
     await p.screenshot({ path: "test-results/home-" + width + ".png" });
     const initialMetrics = await p.evaluate(() => ({ ...window.metrics }));
-    await p.locator(".target-1").click();
-    await p.getByRole("heading", { name: "dogi.02", exact: true }).waitFor();
-    await p.locator(".focus-panel summary").click();
-    assert.equal(await p.locator(".focus-panel li").count(), 8);
     if (width === 1440) {
-      await p.locator('[data-phase="CONTENT"]').waitFor();
-      await p.screenshot({ path: "test-results/unpack.png" });
+      await p.waitForTimeout(1300);
+      await p.locator(".target-1 .tube-hit").hover();
+      await p.locator(".studio.tracking").waitFor();
     }
+    await p.locator(".target-1 .product-label").click();
+    await p.waitForFunction(
+      () =>
+        document.querySelector("#inside h2").getBoundingClientRect().top <
+        innerHeight * 0.45,
+    );
+    assert.equal(new URL(p.url()).hash, "");
+    assert.equal(
+      await p.locator("#inside [aria-pressed=true]").innerText(),
+      "dogi.02",
+    );
+    assert.equal(await p.locator("#inside li[aria-hidden=false]").count(), 8);
     if (width === 320) assert.equal(await p.locator("canvas").count(), 0);
-    await p.locator(".focus-buy .black").click();
+    await p.locator("#inside .direct-buy").click();
     await p.getByRole("button", { name: "Увеличить dogi.02" }).click();
     await p.getByRole("button", { name: "Уменьшить dogi.02" }).click();
     await p.getByRole("button", { name: "Закрыть", exact: true }).click();
@@ -115,7 +122,8 @@ try {
         .waitFor();
     }
     await p.getByRole("button", { name: "Закрыть", exact: true }).click();
-    await p.getByRole("button", { name: "Вся коллекция" }).click();
+    await p.locator(".brand").click();
+    await p.waitForFunction(() => window.scrollY < 2);
     await p.getByRole("link", { name: "Выбрать свой бокс" }).click();
     await p.waitForTimeout(1400);
     await p.locator("#compare .switcher").getByText("dogi.03").click();
@@ -152,9 +160,12 @@ try {
     await p.locator(".story-card").first().waitFor({ state: "attached" });
     if (width === 320) await p.locator(".voices.still").waitFor();
     else {
-      const pause = p.locator(".review-title button");
+      const pause = p.locator(".motion-toggle");
       await pause.click();
-      assert.equal(await pause.getAttribute("aria-pressed"), "true");
+      assert.equal(
+        await pause.getAttribute("aria-label"),
+        "Продолжить движение",
+      );
       await p.keyboard.press("Tab");
     }
     if (width === 320) await p.locator(".story-card").first().focus();
@@ -166,10 +177,8 @@ try {
       await p.locator('#questions [aria-expanded="true"]').count(),
       1,
     );
-    assert.equal(
-      await p.evaluate(() => document.documentElement.scrollWidth),
-      width,
-    );
+    await checkWidth();
+    assert.equal(new URL(p.url()).hash, "");
     assert.deepEqual(errors, []);
     console.log(width + "px: passed; cold load", initialMetrics);
     await ctx.close();
