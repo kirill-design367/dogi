@@ -1,0 +1,77 @@
+name: DOGI · dogibox.shop
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Действие
+        type: choice
+        options: [deploy, rollback]
+        default: deploy
+permissions:
+  contents: read
+concurrency:
+  group: dogibox-shop
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      ID: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+      OP: ${{ inputs.operation || 'deploy' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        if: env.OP == 'deploy'
+        with:
+          node-version: 24
+          cache: npm
+      - name: Build and check
+        if: env.OP == 'deploy'
+        run: |
+          set -eu
+          npm ci --no-audit --no-fund
+          find public/api server -name '*.php' -exec php -l {} \; | tee /tmp/dogi-lint
+          ! grep -q 'Errors parsing' /tmp/dogi-lint || exit 1
+          npm run build -- --base="/dogi-builds/$ID/"
+          sudo systemctl start mysql
+          mysql -uroot -proot -e 'CREATE DATABASE dogi CHARACTER SET utf8mb4'
+          export DOGI_DSN='mysql:host=127.0.0.1;dbname=dogi;charset=utf8mb4' DOGI_DB_USER=root DOGI_DB_PASSWORD=root DOGI_MODE=sandbox
+          export DOGI_APP_KEY="$(openssl rand -base64 32)" DOGI_WEBHOOK_SECRET="$(openssl rand -hex 32)"
+          php server/migrate.php
+          php -S 127.0.0.1:8090 -t public >/tmp/dogi-php.log 2>&1 &
+          curl -fsS --retry 5 --retry-connrefused 'http://127.0.0.1:8090/api/index.php?r=products' >/dev/null
+          npm test
+          php tests/webhook.php
+          tar czf "$RUNNER_TEMP/site.tgz" dist server database
+      - name: Publish or roll back
+        env:
+          HOST: ${{ secrets.REGRU_HOST }}
+          LOGIN: ${{ secrets.REGRU_USER }}
+          SSH_KEY: ${{ secrets.REGRU_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.REGRU_KNOWN_HOSTS }}
+          DB_NAME: ${{ secrets.REGRU_DB_NAME }}
+          DB_USER: ${{ secrets.REGRU_DB_USER }}
+          DB_PASS: ${{ secrets.REGRU_DB_PASSWORD }}
+          PHP_BIN: ${{ vars.REGRU_PHP_BIN || 'php' }}
+          DOCROOT: ${{ vars.REGRU_DOCROOT || 'www/dogibox.shop' }}
+        run: |
+          set -eu
+          : "${HOST:?Set REGRU_HOST}" "${LOGIN:?Set REGRU_USER}" "${SSH_KEY:?Set REGRU_SSH_KEY}" "${KNOWN_HOSTS:?Set REGRU_KNOWN_HOSTS}"
+          [[ "$HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ && "$LOGIN" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_-]*$ ]]
+          [[ "$PHP_BIN" =~ ^[a-zA-Z0-9_./-]+$ && "$DOCROOT" =~ ^[a-zA-Z0-9_./-]+$ ]]
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_dogi
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          remote=(ssh -i ~/.ssh/id_dogi -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes "$LOGIN@$HOST")
+          if [[ "$OP" == deploy ]]; then
+            : "${DB_NAME:?Set REGRU_DB_NAME}" "${DB_USER:?Set REGRU_DB_USER}" "${DB_PASS:?Set REGRU_DB_PASSWORD}"
+            "${remote[@]}" "umask 077; mkdir -p ~/.dogi/incoming/$ID"
+            "${remote[@]}" "cat > ~/.dogi/incoming/$ID/site.tgz" < "$RUNNER_TEMP/site.tgz"
+            jq -n '{name:env.DB_NAME,user:env.DB_USER,password:env.DB_PASS}' | "${remote[@]}" "umask 077; cat > ~/.dogi/incoming/$ID/db.json"
+          fi
+          "${remote[@]}" "bash -s -- '$OP' '$ID' '$DOCROOT' '$PHP_BIN'" < scripts/publish.sh

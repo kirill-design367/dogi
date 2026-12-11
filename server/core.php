@@ -140,7 +140,7 @@ function expireOrders(): void
 {
     db()->beginTransaction();
     $ids = query(
-        "SELECT id FROM orders WHERE status='pending' AND created_at < UTC_TIMESTAMP()-INTERVAL 30 MINUTE ORDER BY id LIMIT 100 FOR UPDATE SKIP LOCKED",
+        "SELECT id FROM orders WHERE status='pending' AND created_at < UTC_TIMESTAMP()-INTERVAL 30 MINUTE ORDER BY id LIMIT 100 FOR UPDATE",
     )->fetchAll(PDO::FETCH_COLUMN);
     foreach ($ids as $id) {
         releaseStock($id);
