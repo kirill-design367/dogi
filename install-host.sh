@@ -12,7 +12,7 @@ priv="$HOME/.dogi"
 mkdir -p "$priv" && chmod 700 "$priv"
 pkg="$priv/incoming/$id"
 mkdir -p "$pkg"
-for php in php84 php83 /opt/alt/php84/usr/bin/php /opt/alt/php83/usr/bin/php /opt/php84/bin/php /opt/php83/bin/php php; do
+for php in "${DOGI_PHP_BIN:-php84}" php84 php83 /opt/alt/php84/usr/bin/php /opt/alt/php83/usr/bin/php /opt/php84/bin/php /opt/php83/bin/php php; do
   if "$php" -r 'exit(PHP_VERSION_ID>=80300 && extension_loaded("pdo_mysql") && extension_loaded("sodium") ? 0 : 1);' 2>/dev/null; then break; fi
 done
 "$php" -r 'if (PHP_VERSION_ID<80300 || !extension_loaded("pdo_mysql") || !extension_loaded("sodium")) {fwrite(STDERR,"Нужен PHP 8.3+ с PDO MySQL и Sodium.\n");exit(1);}'
