@@ -117,7 +117,8 @@ jobs:
           echo "::error::Live release check failed on dogibox.shop. Observed revision $active. Check REG.RU receiver and ~/.dogi/receive.log."
           exit 1
   network:
-    if: github.ref == 'refs/heads/main' && inputs.operation != 'rollback'
+    needs: publish
+    if: always() && github.ref == 'refs/heads/main' && inputs.operation != 'rollback'
     runs-on: ubuntu-24.04
     timeout-minutes: 4
     steps:

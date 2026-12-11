@@ -67,7 +67,15 @@ cat > "$tmp" <<RULES
 # DOGI $id
 Options -Indexes
 RewriteEngine On
-RewriteRule ^(?:dogi-builds/|\\.well-known/) - [L]
+# Leave ACME challenges alone. REG.RU may terminate TLS at a reverse proxy.
+RewriteRule ^\\.well-known/ - [L]
+RewriteCond %{HTTP_HOST} ^www\\.dogibox\\.shop$ [NC]
+RewriteRule ^ https://dogibox.shop%{REQUEST_URI} [R=308,L,NE]
+RewriteCond %{HTTPS} !=on
+RewriteCond %{SERVER_PORT} !^443$
+RewriteCond %{HTTP:X-Forwarded-Proto} !^https$ [NC]
+RewriteRule ^ https://dogibox.shop%{REQUEST_URI} [R=308,L,NE]
+RewriteRule ^dogi-builds/ - [L]
 RewriteRule ^(.*)$ dogi-builds/$id/\$1 [L]
 RULES
 if [[ -f $private/hosting.htaccess ]]; then cat "$private/hosting.htaccess" >> "$tmp"; fi
