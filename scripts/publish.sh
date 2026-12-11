@@ -14,8 +14,12 @@ active=""
 if [[ -f $rules ]]; then
   read -r marker tag active < "$rules" || true
   if [[ $marker != '#' || $tag != DOGI || ! $active =~ ^[0-9a-f]{40}-[0-9]+-[0-9]+$ ]]; then
-    echo 'Existing .htaccess belongs to hosting or another site. Back it up and merge required settings before first deployment.' >&2
-    exit 1
+    if [[ -e $private/hosting.htaccess ]]; then
+      cmp -s "$rules" "$private/hosting.htaccess" || { echo 'Hosting rules changed. Existing site preserved.' >&2; exit 1; }
+    else
+      cp -p "$rules" "$private/hosting.htaccess"
+    fi
+    active=""
   fi
 fi
 if [[ $op == rollback ]]; then
@@ -31,10 +35,16 @@ else
   "$php" -r 'exit(PHP_VERSION_ID>=80300 && extension_loaded("pdo_mysql") && extension_loaded("sodium") ? 0 : 1);'
   "$php" "$src/server/hosting-config.php" "$private" "$pkg/db.json" "$src/server/local.php"
   "$php" "$src/server/migrate.php"
-  mkdir "$doc/dogi-builds/$id"
+  if [[ -d $doc/dogi-builds/$id ]]; then
+    [[ $(cat "$doc/dogi-builds/$id/revision.txt") == "$id" ]] || exit 1
+  else
+    mkdir "$doc/dogi-builds/$id"
+  fi
   cp -R "$src/dist/." "$doc/dogi-builds/$id/"
   "$php" -r 'file_put_contents($argv[1],"<?php require ".var_export($argv[2],true).";\n");' "$doc/dogi-builds/$id/api/index.php" "$src/dist/api/index.php"
   printf '%s\n' "$id" > "$doc/dogi-builds/$id/revision.txt"
+  find "$doc/dogi-builds/$id" -type d -exec chmod 755 {} +
+  find "$doc/dogi-builds/$id" -type f -exec chmod 644 {} +
   unlink "$pkg/site.tgz"
 fi
 base=https://dogibox.shop
@@ -53,11 +63,13 @@ RewriteEngine On
 RewriteRule ^(?:dogi-builds/|\\.well-known/) - [L]
 RewriteRule ^(.*)$ dogi-builds/$id/\$1 [L]
 RULES
+if [[ -f $private/hosting.htaccess ]]; then cat "$private/hosting.htaccess" >> "$tmp"; fi
 chmod 644 "$tmp"
-if [[ -n $active ]]; then cp "$rules" "$private/before-switch"; fi
+had_rules=false
+if [[ -f $rules ]]; then cp "$rules" "$private/before-switch"; had_rules=true; fi
 mv -f "$tmp" "$rules"
 if ! health "$base"; then
-  if [[ -n $active ]]; then cp "$private/before-switch" "$doc/.dogi-restore" && mv -f "$doc/.dogi-restore" "$rules"; else unlink "$rules"; fi
+  if $had_rules; then cp "$private/before-switch" "$doc/.dogi-restore" && mv -f "$doc/.dogi-restore" "$rules"; else unlink "$rules"; fi
   echo 'Health check failed; restored original routing.' >&2
   exit 1
 fi
