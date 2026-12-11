@@ -1,17 +1,77 @@
 import { useLayoutEffect } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { Flip } from "gsap/Flip";
+import Lenis from "lenis";
+import "lenis/dist/lenis.css";
 
-gsap.registerPlugin(ScrollTrigger, Flip);
+gsap.registerPlugin(ScrollTrigger);
 export const calm = () =>
   matchMedia("(prefers-reduced-motion: reduce)").matches;
-export function moveIndicator(indicator, button) {
-  if (!indicator || !button) return;
-  const state = Flip.getState(indicator);
-  button.append(indicator);
-  if (!calm())
-    Flip.from(state, { duration: 0.36, ease: "power3.out", absolute: true });
+export const lite = () =>
+  navigator.connection?.saveData ||
+  navigator.deviceMemory <= 2 ||
+  navigator.hardwareConcurrency <= 2;
+let scroll;
+export function goTo(id) {
+  requestAnimationFrame(() => {
+    const target = document.getElementById(id);
+    if (!target) return;
+    if (scroll) scroll.scrollTo(target, { force: true });
+    else target.scrollIntoView({ behavior: calm() ? "instant" : "smooth" });
+  });
+}
+export function useScroll() {
+  useLayoutEffect(() => {
+    const mm = gsap.matchMedia();
+    mm.add("(prefers-reduced-motion: no-preference)", () => {
+      if (lite()) return;
+      const lenis = new Lenis({
+        lerp: 0.125,
+        autoRaf: false,
+        syncTouch: false,
+      });
+      scroll = lenis;
+      const tick = (time) => lenis.raf(time * 1000);
+      gsap.ticker.add(tick);
+      lenis.on("scroll", ScrollTrigger.update);
+      const lock = new MutationObserver(() => {
+        if (document.querySelector("dialog[open]")) lenis.stop();
+        else lenis.start();
+      });
+      lock.observe(document.body, {
+        attributes: true,
+        attributeFilter: ["style"],
+      });
+      return () => {
+        lock.disconnect();
+        scroll = null;
+        gsap.ticker.remove(tick);
+        lenis.destroy();
+      };
+    });
+    const anchor = (e) => {
+      const link = e.target.closest("a[href^='#']");
+      if (
+        !link ||
+        e.defaultPrevented ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.shiftKey ||
+        e.altKey
+      )
+        return;
+      const id = link.hash.slice(1);
+      if (!document.getElementById(id)) return;
+      e.preventDefault();
+      history.pushState(null, "", link.hash);
+      goTo(id);
+    };
+    document.addEventListener("click", anchor);
+    return () => {
+      mm.revert();
+      document.removeEventListener("click", anchor);
+    };
+  }, []);
 }
 
 export function useChapterMotion(ref) {
@@ -20,6 +80,7 @@ export function useChapterMotion(ref) {
     mm.add(
       "(prefers-reduced-motion: no-preference)",
       () => {
+        if (lite()) return;
         const root = ref.current;
         const onEnter = (el) => ({ trigger: el, start: "top 96%", once: true });
         root.querySelectorAll("[data-lines]").forEach((el) => {
@@ -39,6 +100,14 @@ export function useChapterMotion(ref) {
             scrollTrigger: onEnter(el),
           });
         });
+        const note = root.querySelector(".world-note");
+        gsap.from(note, {
+          y: 20,
+          opacity: 0,
+          duration: 0.85,
+          ease: "power3.out",
+          scrollTrigger: onEnter(note),
+        });
         root.querySelectorAll("[data-drift]").forEach((el) => {
           const shift = Number(el.dataset.drift);
           gsap.fromTo(
@@ -56,23 +125,6 @@ export function useChapterMotion(ref) {
             },
           );
         });
-        const finale = root.querySelector(".final-tube");
-        if (finale)
-          gsap.fromTo(
-            finale,
-            { rotation: -28, xPercent: -36 },
-            {
-              rotation: 11,
-              xPercent: 0,
-              ease: "none",
-              scrollTrigger: {
-                trigger: finale.parentElement,
-                start: "top bottom",
-                end: "center center",
-                scrub: 0.65,
-              },
-            },
-          );
       },
       ref,
     );

@@ -7,8 +7,8 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Icon, Tube, money, number } from "./ui";
-import { calm, moveIndicator } from "./motion";
+import { Icon, Wordmark, Tube, money, number } from "./ui";
+import { calm, lite } from "./motion";
 const Studio = lazy(() => import("./Model"));
 const nextState = {
   INTRO: "COLLECTION",
@@ -35,7 +35,7 @@ function transition(state, action) {
       return state;
   }
 }
-class StudioBoundary extends Component {
+export class StudioBoundary extends Component {
   state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
@@ -48,20 +48,13 @@ class StudioBoundary extends Component {
   }
 }
 export function Switcher({ products, value, onChange, label }) {
-  const rail = useRef(null);
-  const marker = useRef(null);
-  useEffect(() => {
-    const dot = document.createElement("i");
-    dot.setAttribute("aria-hidden", "true");
-    marker.current = dot;
-    return () => dot.remove();
-  }, []);
-  useEffect(() => {
-    const active = rail.current?.querySelector('[aria-pressed="true"]');
-    moveIndicator(marker.current, active);
-  }, [value]);
+  const active = products.findIndex((p) => p.id === value);
   return (
-    <div className="switcher" aria-label={label} role="group" ref={rail}>
+    <div className="switcher" aria-label={label} role="group">
+      <i
+        aria-hidden="true"
+        style={{ transform: "translateX(" + active * 100 + "%)" }}
+      />
       {products.map((p) => (
         <button
           key={p.id}
@@ -90,11 +83,7 @@ export function Collection({ products, selected, select, add }) {
     const query = matchMedia("(prefers-reduced-motion: reduce)");
     const sync = () => {
       setReady(false);
-      setGraphics(
-        !query.matches &&
-          !navigator.connection?.saveData &&
-          !!window.WebGL2RenderingContext,
-      );
+      setGraphics(!query.matches && !lite() && !!window.WebGL2RenderingContext);
     };
     sync();
     query.addEventListener("change", sync);
@@ -151,13 +140,8 @@ export function Collection({ products, selected, select, add }) {
             <Icon name="back" size={16} /> Вся коллекция
           </button>
         ) : (
-          <span className="collection-label">
-            <i /> Коллекция боксов
-          </span>
+          <span className="collection-label">THE DOGI COLLECTION</span>
         )}
-        <a href="#delivery">
-          Бесплатная доставка по России <Icon name="diagonal" size={13} />
-        </a>
       </div>
       <div
         className="studio"
@@ -166,13 +150,17 @@ export function Collection({ products, selected, select, add }) {
         }}
         onPointerUp={swipe}
       >
-        <div className="backtype" aria-hidden="true" key={selected || "brand"}>
-          {(p ? p.id : "DOGI").split("").map((l, i) => (
-            <span key={i}>
-              <b style={{ "--i": i }}>{l}</b>
-            </span>
-          ))}
-        </div>
+        {p ? (
+          <div className="backtype" aria-hidden="true" key={p.id}>
+            {p.id}
+          </div>
+        ) : (
+          !ready && (
+            <div className="poster-logo" aria-hidden="true">
+              <Wordmark />
+            </div>
+          )
+        )}
         <div
           className={"posters " + (ready ? "rendered" : "")}
           aria-hidden="true"
@@ -211,7 +199,16 @@ export function Collection({ products, selected, select, add }) {
               <button
                 key={v.id}
                 className={"target target-" + i}
-                aria-label={"Посмотреть, что внутри " + v.id}
+                aria-label={
+                  v.id +
+                  ", " +
+                  money(v.price) +
+                  ", " +
+                  number(v.grams) +
+                  " г, " +
+                  v.treats.length +
+                  " видов. Посмотреть, что внутри"
+                }
                 onPointerEnter={(e) => {
                   if (e.pointerType === "mouse") point(v.id);
                 }}
@@ -224,6 +221,9 @@ export function Collection({ products, selected, select, add }) {
                     {v.id} <Icon name="diagonal" size={12} />
                   </b>
                   <span>{money(v.price)}</span>
+                  <small>
+                    {number(v.grams)} г · {v.treats.length} видов
+                  </small>
                 </span>
                 <span className="hint">Посмотреть, что внутри</span>
               </button>

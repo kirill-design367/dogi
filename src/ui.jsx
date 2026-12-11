@@ -39,9 +39,9 @@ export function Wordmark() {
   return (
     <img
       className="wordmark"
-      src="/media/print.webp"
-      width="356"
-      height="198"
+      src="/media/dogi.svg"
+      width="596"
+      height="310"
       alt="DOGI"
     />
   );
@@ -69,8 +69,8 @@ export function Tube({ className = "", large = false, ...props }) {
       src="/media/tube-220.webp"
       srcSet="/media/tube-220.webp 220w, /media/tube-420.webp 420w, /media/tube-600.webp 600w"
       sizes={large ? "220px" : "(max-width: 640px) 110px, 150px"}
-      width="607"
-      height="1502"
+      width="600"
+      height="1295"
       alt="Крафтовый тубус DOGI"
       draggable="false"
       {...props}
@@ -96,6 +96,7 @@ export function Modal({ title, children, onClose, variant = "drawer" }) {
   return (
     <dialog
       ref={ref}
+      data-lenis-prevent=""
       className={"modal " + variant}
       aria-label={title}
       onCancel={(e) => {

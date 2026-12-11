@@ -89,9 +89,19 @@ function catalog(): array
     $rows = query(
         "SELECT p.id,p.grams,p.treats,p.extras,v.price_rub AS price,IF(v.active=1,i.available,0) AS available FROM products p JOIN product_variants v ON v.product_id=p.id JOIN inventory i ON i.variant_id=v.id ORDER BY p.id",
     )->fetchAll();
+    $catalog = json_decode(
+        file_get_contents(dirname(__DIR__) . "/database/catalog.json"),
+        true,
+        flags: JSON_THROW_ON_ERROR,
+    );
+    $products = array_column($catalog, null, "id");
     foreach ($rows as &$p) {
         $p["extras"] = json_decode($p["extras"], true);
         $p["treats"] = json_decode($p["treats"], true);
+        $source = $products[$p["id"]] ?? null;
+        $p["weightGrams"] = ($source["treats"] ?? null) === $p["treats"]
+            ? $source["weightGrams"]
+            : array_fill(0, count($p["treats"]), null);
         foreach (["grams", "price", "available"] as $k) {
             $p[$k] = (int) $p[$k];
         }

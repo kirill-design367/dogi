@@ -94,3 +94,25 @@ jobs:
             jq -n '{name:env.DB_NAME,user:env.DB_USER,password:env.DB_PASS}' | "${remote[@]}" "umask 077; cat > ~/.dogi/incoming/$ID/db.json"
           fi
           "${remote[@]}" "bash -s -- '$OP' '$ID' '$DOCROOT' '$PHP_BIN'" < scripts/publish.sh
+      - name: Verify live revision on dogibox.shop
+        if: env.HAS_SSH != 'true' && env.OP == 'deploy'
+        run: |
+          set -euo pipefail
+          url=https://dogibox.shop
+          active=unknown
+          # The receiver polls once per minute. Allow a second poll for a delayed release.
+          for attempt in {1..13}; do
+            revision=$(curl -fsS --max-time 8 "$url/revision.txt?v=$ID-$attempt" || true)
+            if [[ "$revision" =~ ^[a-f0-9]{40}-[0-9]+-[0-9]+$ ]]; then
+              active=$revision
+            fi
+            if [[ "$revision" == "$ID" ]] &&
+              curl -fsS --max-time 10 "$url/?v=$ID" | grep -Fq "/dogi-builds/$ID/assets/" &&
+              curl -fsS --max-time 10 "$url/api/index.php?r=products" | jq -e 'map(.id) == ["dogi.01","dogi.02","dogi.03"]' >/dev/null; then
+              echo "Verified $url — $ID"
+              exit 0
+            fi
+            if (( attempt < 13 )); then sleep 10; fi
+          done
+          echo "::error::Live release check failed on dogibox.shop. Observed revision $active. Check REG.RU receiver and ~/.dogi/receive.log."
+          exit 1

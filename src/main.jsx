@@ -1,23 +1,26 @@
 import React, { lazy, Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Collection } from "./Collection";
-import { Wordmark } from "./ui";
+import { useScroll, goTo } from "./motion";
 import { Editorial } from "./Editorial";
-import { Icon, Modal, api, readStorage, save } from "./ui";
+import { Wordmark, Icon, Modal, api, readStorage, save } from "./ui";
 import initial from "../database/catalog.json";
 import "./style.css";
+import "./chapters.css";
 const Cart = lazy(() => import("./Cart"));
 const links = [
-  ["collection", "Коллекция"],
   ["inside", "Что внутри"],
   ["about", "Мир DOGI"],
+  ["reviews", "Отзывы"],
   ["delivery", "Доставка"],
+  ["questions", "Вопросы"],
 ];
 function activeProduct() {
   const h = location.hash.slice(1);
   return initial.some((p) => p.id === h) ? h : null;
 }
 function App() {
+  useScroll();
   const [products, setProducts] = useState(initial),
     [selected, setSelected] = useState(activeProduct),
     [panel, setPanel] = useState("");
@@ -59,9 +62,7 @@ function App() {
     setSelected(id);
     if (location.hash !== "#" + (id || "collection"))
       history.pushState(null, "", "#" + (id || "collection"));
-    document
-      .getElementById("collection")
-      ?.scrollIntoView({ block: "start", behavior: "instant" });
+    goTo("collection");
   }
   function update(id, n) {
     setCart((old) => {
@@ -105,18 +106,7 @@ function App() {
           </a>
           <nav aria-label="Основная навигация">
             {links.map(([id, t]) => (
-              <a
-                key={id}
-                href={"#" + id}
-                onClick={
-                  id === "collection"
-                    ? (e) => {
-                        e.preventDefault();
-                        choose(null);
-                      }
-                    : undefined
-                }
-              >
+              <a key={id} href={"#" + id}>
                 {t}
               </a>
             ))}
@@ -155,7 +145,6 @@ function App() {
                 key={id}
                 onClick={() => {
                   setPanel("");
-                  if (id === "collection") choose(null);
                 }}
               >
                 {t}

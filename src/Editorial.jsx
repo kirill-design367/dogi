@@ -1,7 +1,8 @@
 import React, { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { Icon, Photo, Tube, Wordmark, money, number, Modal } from "./ui";
-import { Switcher } from "./Collection";
-import { useChapterMotion } from "./motion";
+import { Icon, Wordmark, money, number, Modal } from "./ui";
+import { StudioBoundary, Switcher } from "./Collection";
+import { lite, useChapterMotion } from "./motion";
+const Studio = lazy(() => import("./Model"));
 const Reviews = lazy(() => import("./ReviewFeed"));
 const questions = [
   [
@@ -32,6 +33,107 @@ function Lines({ children }) {
     </h2>
   );
 }
+function Buy({ product, add }) {
+  return (
+    <button
+      className="btn black direct-buy"
+      disabled={product.available === 0}
+      onClick={() => add(product.id)}
+    >
+      {product.available === 0 ? "Нет в наличии" : "В корзину"} —{" "}
+      <span key={product.id}>{money(product.price)}</span>
+    </button>
+  );
+}
+function Album() {
+  const scenes = [
+    ["moment-0", "Спаниель с поводком ждёт у двери", 4],
+    ["moment-1", "Руки открывают крафтовый пакет", -6],
+    ["moment-2", "Такса следит за лакомством", 3],
+    ["moment-3", "Счастливая мордочка спаниеля", -4],
+    ["editorial-1280", "Собака берёт угощение с руки", 3],
+    ["moment-5", "Открытка и мягкая игрушка в подарке", -7],
+  ];
+  return (
+    <section id="about" className="world">
+      <Lines>{["Для тех,", "кого любят."]}</Lines>
+      {scenes.map(([image, alt, shift], i) => (
+        <figure key={image} className={"frame frame-" + i} data-drift={shift}>
+          <div data-image-reveal>
+            <img loading="lazy" src={"/media/" + image + ".webp"} alt={alt} />
+          </div>
+        </figure>
+      ))}
+      <p className="world-note">
+        Иногда для счастья достаточно маленького кусочка.
+      </p>
+      <small>Мир DOGI · Концептуальные изображения</small>
+    </section>
+  );
+}
+function Faq({ title, answer }) {
+  const [open, toggle] = useState(false);
+  const uid = React.useId();
+  return (
+    <div className="question">
+      <button
+        aria-expanded={open}
+        aria-controls={uid}
+        onClick={() => toggle(!open)}
+      >
+        {title}
+        <i aria-hidden="true" />
+      </button>
+      <div id={uid} aria-hidden={!open}>
+        <div>
+          <p>{answer}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+function Signature() {
+  const [visible, setVisible] = useState(false),
+    [ready, setReady] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (lite() || !window.WebGL2RenderingContext) return;
+    const query = matchMedia("(prefers-reduced-motion: reduce)");
+    const observer = new IntersectionObserver(
+      ([e]) => {
+        setVisible(e.isIntersecting);
+        if (!e.isIntersecting) setReady(false);
+      },
+      { rootMargin: "250px" },
+    );
+    function sync() {
+      observer.disconnect();
+      setReady(false);
+      setVisible(false);
+      if (!query.matches) observer.observe(ref.current);
+    }
+    sync();
+    query.addEventListener("change", sync);
+    return () => {
+      observer.disconnect();
+      query.removeEventListener("change", sync);
+    };
+  }, []);
+  return (
+    <div className="signature" ref={ref}>
+      <div className={visible && ready ? "rendered" : ""}>
+        <Wordmark />
+      </div>
+      {visible && (
+        <StudioBoundary onFail={() => setReady(false)}>
+          <Suspense fallback={null}>
+            <Studio footer onReady={setReady} />
+          </Suspense>
+        </StudioBoundary>
+      )}
+    </div>
+  );
+}
 export function Editorial({ products, choose, add }) {
   const [box, setBox] = useState(products[0].id),
     [legal, setLegal] = useState(""),
@@ -52,36 +154,60 @@ export function Editorial({ products, choose, add }) {
     ob.observe(reviews.current);
     return () => ob.disconnect();
   }, []);
-  const p = products.find((v) => v.id === box);
+  const index = products.findIndex((v) => v.id === box),
+    p = products[index];
+  const rows = products.reduce(
+    (a, b) => (a.length > b.treats.length ? a : b.treats),
+    [],
+  );
   return (
     <div ref={page} className="chapters">
       <section id="inside" className="inside">
         <div className="inside-image" data-image-reveal>
-          <Photo
-            name="treats"
-            alt="Лёгкое, мясные колечки и полоски вяленого мяса крупным планом"
-            data-drift="6"
-          />
+          {["treats-1280", "moment-1", "moment-5"].map((image, i) => (
+            <img
+              key={image}
+              className={i === index ? "current" : ""}
+              src={"/media/" + image + ".webp"}
+              loading="lazy"
+              alt={
+                [
+                  "Ассорти мясных лакомств",
+                  "Порционная упаковка",
+                  "Игрушка и открытка",
+                ][i]
+              }
+              aria-hidden={i !== index}
+            />
+          ))}
         </div>
         <div className="inside-copy">
-          <Lines>{["Внутри —", "мясные лакомства."]}</Lines>
+          <Lines>{["Что внутри боксов"]}</Lines>
           <Switcher
             products={products}
             value={box}
             onChange={setBox}
             label="Состав бокса"
           />
-          <ol className="ingredient-roll" key={box}>
-            {p.treats.map((t, i) => (
-              <li key={t} style={{ "--i": i }}>
-                <span>{String(i + 1).padStart(2, "0")}</span>
-                {t}
-              </li>
-            ))}
+          <ol className="ingredient-roll">
+            {rows.map((_, i) => {
+              const item = p.treats[i],
+                weight = p.weightGrams?.[i];
+              return (
+                <li key={i} aria-hidden={!item} style={{ "--i": i }}>
+                  <span>{String(i + 1).padStart(2, "0")}</span>
+                  <span>{item || rows[i]}</span>
+                  <span>{weight != null ? number(weight) + " г" : ""}</span>
+                </li>
+              );
+            })}
           </ol>
-          <button className="underlink" onClick={() => choose(box)}>
-            Распаковать {box} <Icon name="diagonal" size={16} />
-          </button>
+          <div className="inside-buy">
+            <Buy product={p} add={add} />
+            <span>
+              {number(p.grams)} г · {p.treats.length} видов
+            </span>
+          </div>
         </div>
       </section>
       <section id="compare" className="compare">
@@ -92,68 +218,56 @@ export function Editorial({ products, choose, add }) {
           onChange={setBox}
           label="Сравнить боксы"
         />
-        <div className="weighing" key={box}>
-          <div className="weight">
-            <strong>{number(p.grams)}</strong>
-            <span>г</span>
+        <div className="weighing" data-index={index}>
+          <div className="weight" aria-label={number(p.grams) + " г"}>
+            <div
+              style={{ transform: "translateY(-" + index * 100 + "%)" }}
+              aria-hidden="true"
+            >
+              {products.map((item) => (
+                <strong key={item.id}>
+                  {number(item.grams)}
+                  <span> г</span>
+                </strong>
+              ))}
+            </div>
           </div>
-          <div className="box-print">
+          <div className="box-print" aria-hidden="true">
+            <div className="tote">
+              <img loading="lazy" src="/media/gift-1.webp" alt="" />
+              <Wordmark />
+            </div>
             <img
+              className="open"
               src="/media/opened.webp"
-              width="300"
-              height="420"
               loading="lazy"
-              alt="Открытый тубус с порционными пакетами"
+              alt=""
+            />
+            <img
+              className="toy"
+              loading="lazy"
+              src="/media/gift-0.webp"
+              alt=""
             />
           </div>
           <div className="weight-info">
-            <h3>{p.treats.length} видов лакомств</h3>
+            <h3 key={box}>{p.treats.length} видов лакомств</h3>
             <p>
               {p.extras.length
                 ? p.extras.join(" и ")
                 : "Лакомства в индивидуальных пакетах"}
             </p>
-            <button
-              className="btn black"
-              disabled={p.available === 0}
-              onClick={() => add(p.id)}
-            >
-              {p.available === 0 ? "Нет в наличии" : "В корзину"}{" "}
-              <span>{money(p.price)}</span>
-            </button>
+            <Buy product={p} add={add} />
           </div>
         </div>
         <p className="physical-size">
-          У всех трёх боксов одинаковый тубус. Отличается наполнение.
+          Размер тубуса одинаковый у всех боксов. Меняется наполнение.
         </p>
       </section>
-      <section id="about" className="world">
-        <div className="world-title">
-          <Lines>{["Для тех,", "кого любят."]}</Lines>
-        </div>
-        <figure className="moment" data-drift="4">
-          <div data-image-reveal>
-            <Photo
-              name="editorial"
-              alt="Собака тянется за лакомством из руки"
-            />
-          </div>
-          <figcaption>Мир DOGI · Визуализация</figcaption>
-        </figure>
-        <figure className="unwrapped" data-drift="-5">
-          <div data-image-reveal>
-            <Photo name="unpack" alt="Открытый dogi.03, игрушка и шоппер" />
-          </div>
-          <figcaption>Распаковка dogi.03 · Визуализация</figcaption>
-        </figure>
-        <p className="world-note">
-          Развернуть пакет. Позвать по имени. Поделиться кусочком. У каждого
-          свой ритуал.
-        </p>
-      </section>
-      <div ref={reviews} className="reviews-slot">
+      <Album />
+      <div id="reviews" ref={reviews} className="reviews-slot">
         {near && (
-          <Suspense fallback={<p>Загружаем отзывы…</p>}>
+          <Suspense fallback={null}>
             <Reviews />
           </Suspense>
         )}
@@ -161,25 +275,14 @@ export function Editorial({ products, choose, add }) {
       <section id="delivery" className="delivery">
         <Icon name="truck" size={38} />
         <Lines>{["Доставка по России", "за наш счёт."]}</Lines>
-        <div className="faq-cloud">
-          {questions.map(([q, a]) => (
-            <details key={q}>
-              <summary>
-                {q}
-                <Icon name="plus" size={16} />
-              </summary>
-              <p>{a}</p>
-            </details>
+        <div id="questions" className="faq-cloud">
+          {questions.map(([title, answer]) => (
+            <Faq key={title} title={title} answer={answer} />
           ))}
         </div>
       </section>
       <footer className="finale">
-        <div className="signature">
-          <Wordmark />
-          <div className="final-tube">
-            <Tube large loading="lazy" />
-          </div>
-        </div>
+        <Signature />
         <div className="final-invite">
           <h2>Для тех, у кого хороший вкус.</h2>
           <button className="btn black" onClick={() => choose(null)}>

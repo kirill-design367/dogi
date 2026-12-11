@@ -7,6 +7,7 @@ import React, {
 } from "react";
 import { Canvas, useLoader, useThree } from "@react-three/fiber";
 import * as THREE from "three";
+import { DogiLogo3D } from "./DogiLogo3D";
 import gsap from "gsap";
 
 function pouchGeometry() {
@@ -27,11 +28,19 @@ function pouchGeometry() {
   return geo;
 }
 function useMaterials() {
-  const [stock, print] = useLoader(THREE.TextureLoader, [
+  const [stock, imprint] = useLoader(THREE.TextureLoader, [
     "/media/kraft.webp",
-    "/media/tube-surface.webp",
+    "/media/dogi.svg",
   ]);
   const kit = useMemo(() => {
+    const surface = document.createElement("canvas");
+    surface.width = 1536;
+    surface.height = 922;
+    const paint = surface.getContext("2d");
+    paint.fillStyle = paint.createPattern(stock.image, "repeat");
+    paint.fillRect(0, 0, 1536, 922);
+    paint.drawImage(imprint.image, 626, 414, 284, (284 * 310) / 596);
+    const print = new THREE.CanvasTexture(surface);
     for (const tex of [stock, print]) {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = 2;
@@ -79,13 +88,14 @@ function useMaterials() {
       }),
     };
     materials.inside.side = THREE.BackSide;
-    return { geometry, materials, shadowMap };
-  }, [stock, print]);
+    return { geometry, materials, shadowMap, print };
+  }, [stock, imprint]);
   useEffect(
     () => () => {
       Object.values(kit.geometry).forEach((v) => v.dispose());
       Object.values(kit.materials).forEach((v) => v.dispose());
       kit.shadowMap.dispose();
+      kit.print.dispose();
     },
     [kit],
   );
@@ -116,21 +126,29 @@ function Tube3D({
     const obj = root.current,
       sh = shadow.current;
     if (!initialized.current) {
-      obj.position.set(0, 0, index === 2 ? 0.5 : -0.8);
-      obj.scale.setScalar(index === 2 ? 1.25 : 0.52);
-      obj.rotation.set(0.12, -0.5, index === 2 ? -0.12 : 0);
+      obj.position.set(0, 0, index === 1 ? 0.6 : -1.2);
+      obj.scale.setScalar(index === 1 ? scale * 1.15 : scale * 0.48);
+      obj.rotation.set(0.12, -0.5, index === 1 ? -0.12 : 0);
       initialized.current = true;
     }
     if (!visible) return;
     const intro = interactionState === "INTRO";
-    const duration = intro ? 1.05 : interactionState === "HOVER" ? 0.42 : 0.64;
+    const duration = intro ? 0.98 : interactionState === "HOVER" ? 0.42 : 0.64;
     const tl = gsap.timeline({
+      delay: intro ? index * 0.065 : 0,
       defaults: { ease: "power3.out", duration },
       onUpdate: invalidate,
     });
+    if (intro) {
+      tl.to(
+        obj.position,
+        { y: y + 0.32, duration: 0.44, ease: "power2.out" },
+        0,
+      ).to(obj.position, { y, duration: 0.54, ease: "sine.inOut" }, 0.44);
+    } else tl.to(obj.position, { y }, 0);
     tl.to(
       obj.position,
-      { x, y, z, ease: intro ? "power3.inOut" : "power3.out" },
+      { x, z, ease: intro ? "power3.inOut" : "power3.out" },
       0,
     )
       .to(obj.rotation, { x: rx, y: ry, z: rz }, 0)
@@ -217,11 +235,7 @@ function Tube3D({
     </group>
   );
 }
-function Objects({ products, selected, hover, phase, visible, onReady }) {
-  const kit = useMaterials(),
-    size = useThree((s) => s.size),
-    viewport = useThree((s) => s.viewport),
-    camera = useThree((s) => s.camera);
+function SceneReady({ onReady }) {
   const gl = useThree((s) => s.gl);
   useLayoutEffect(() => {
     const frame = requestAnimationFrame(() => onReady(true));
@@ -238,64 +252,75 @@ function Objects({ products, selected, hover, phase, visible, onReady }) {
       gl.domElement.removeEventListener("webglcontextrestored", restored);
     };
   }, [onReady, gl]);
-  const narrow = size.width < 720;
-  return products.map((p, i) => {
-    const active = selected === p.id,
-      over = hover === p.id && !selected;
-    const z = active
-      ? 0.65
-      : selected
-        ? -2
-        : over
-          ? 0.55
-          : [-0.45, 0.08, 0.38][i];
-    const { width, height } = viewport.getCurrentViewport(
-      camera,
-      new THREE.Vector3(0, 0, z),
-    );
-    const spread = [-0.29, 0, 0.29][i];
-    const x = selected
-      ? active
-        ? (narrow ? -0.025 : -0.22) * width
-        : Math.sign(spread || 1) * width
-      : spread * width;
-    const y = selected
-      ? active
-        ? -0.085 * height
-        : -height
-      : ([0.035, -0.014, 0.04][i] + (over ? 0.035 : 0)) * height;
-    const fit = Math.min(
-      height * (active ? 0.245 : [0.235, 0.29, 0.32][i]),
-      width * (active ? 0.37 : [0.118, 0.145, 0.162][i]),
-    );
-    const scale =
-      selected && !active
-        ? 0.25
-        : fit * (hover && !over && !selected ? 0.95 : 1);
-    return (
-      <Tube3D
-        key={p.id}
-        productId={p.id}
-        index={i}
-        position={[x, y, z]}
-        rotation={[
-          active ? 0.13 : [0.22, 0.11, 0.19][i],
-          over ? 0.27 : [-0.12, 0.08, 0.15][i],
-          active ? -0.07 : [-0.31, 0.16, -0.18][i],
-        ]}
-        scale={scale}
-        lidOpenProgress={
-          active && ["UNBOXING", "CONTENT"].includes(phase) ? 1 : 0
-        }
-        interactionState={phase}
-        kit={kit}
-        visible={visible}
-        shadowY={
-          selected ? (active ? -0.43 * height : -height) : -0.405 * height
-        }
-      />
-    );
-  });
+  return null;
+}
+function Objects({ products, selected, hover, phase, visible }) {
+  const kit = useMaterials(),
+    viewport = useThree((s) => s.viewport),
+    camera = useThree((s) => s.camera);
+  const narrow = window.innerWidth < 720;
+  return (
+    <>
+      {!selected && <DogiLogo3D visible={visible} />}
+      {products.map((p, i) => {
+        const active = selected === p.id,
+          over = hover === p.id && !selected;
+        const z = active
+          ? 0.65
+          : selected
+            ? -2
+            : over
+              ? 0.55
+              : [-0.45, 0.08, 0.38][i];
+        const { width, height } = viewport.getCurrentViewport(
+          camera,
+          new THREE.Vector3(0, 0, z),
+        );
+        const spread = [-0.29, 0, 0.29][i];
+        const x = selected
+          ? active
+            ? (narrow ? -0.025 : -0.22) * width
+            : Math.sign(spread || 1) * width
+          : spread * width;
+        const y = selected
+          ? active
+            ? -0.085 * height
+            : -height
+          : ([-0.04, -0.095, -0.022][i] + (over ? 0.035 : 0)) * height;
+        const fit = Math.min(
+          height * (active ? 0.245 : [0.226, 0.268, 0.305][i]),
+          width * (active ? 0.37 : [0.125, 0.146, 0.163][i]),
+        );
+        const scale =
+          selected && !active
+            ? 0.25
+            : fit * (hover && !over && !selected ? 0.95 : 1);
+        return (
+          <Tube3D
+            key={p.id}
+            productId={p.id}
+            index={i}
+            position={[x, y, z]}
+            rotation={[
+              active ? 0.13 : [0.22, 0.11, 0.19][i],
+              over ? 0.27 : [-0.12, 0.08, 0.15][i],
+              active ? -0.07 : [0.26, -0.115, -0.27][i],
+            ]}
+            scale={scale}
+            lidOpenProgress={
+              active && ["UNBOXING", "CONTENT"].includes(phase) ? 1 : 0
+            }
+            interactionState={phase}
+            kit={kit}
+            visible={visible}
+            shadowY={
+              selected ? (active ? -0.43 * height : -height) : -0.45 * height
+            }
+          />
+        );
+      })}
+    </>
+  );
 }
 export default function Studio(props) {
   const host = useRef(),
@@ -314,10 +339,15 @@ export default function Studio(props) {
         gl={{ alpha: true, antialias: true, powerPreference: "low-power" }}
         onCreated={({ gl }) => gl.setClearColor(0, 0)}
       >
+        <SceneReady onReady={props.onReady} />
         <hemisphereLight args={[0xfff7eb, 0xb8a899, 1.48]} />
         <directionalLight position={[-4, 5, 5]} intensity={2.1} />
         <directionalLight position={[4, 2, -3]} intensity={1.05} />
-        <Objects {...props} visible={visible} />
+        {props.footer ? (
+          <DogiLogo3D footer visible={visible} />
+        ) : (
+          <Objects {...props} visible={visible} />
+        )}
       </Canvas>
     </div>
   );

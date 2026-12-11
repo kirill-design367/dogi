@@ -2,6 +2,7 @@
   {
     "id": "dogi.01",
     "grams": 500,
+    "weightGrams": [null, null, null, null, null],
     "price": 3990,
     "treats": [
       "Говяжье лёгкое",
@@ -15,6 +16,7 @@
   {
     "id": "dogi.02",
     "grams": 900,
+    "weightGrams": [null, null, null, null, null, null, null, null],
     "price": 6990,
     "treats": [
       "Говяжье лёгкое",
@@ -31,6 +33,7 @@
   {
     "id": "dogi.03",
     "grams": 1300,
+    "weightGrams": [null, null, null, null, null, null, null, null, null, null],
     "price": 9990,
     "treats": [
       "Говяжье лёгкое",
