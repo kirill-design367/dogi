@@ -23,6 +23,52 @@ const links = [
   ["delivery", "Доставка"],
   ["questions", "Вопросы"],
 ];
+// Session attribution only. No personal or browser identifiers are sent to visit counters.
+function recordVisit() {
+  const params = new URLSearchParams(location.search);
+  const utm = {};
+  for (const key of [
+    "utm_source",
+    "utm_medium",
+    "utm_campaign",
+    "utm_content",
+    "utm_term",
+  ]) {
+    const clean = params
+      .get(key)
+      ?.replace(/[\x00-\x1f\x7f]/g, "")
+      .trim()
+      .slice(0, 160);
+    if (clean) utm[key] = clean;
+  }
+  let ref = "";
+  try {
+    if (document.referrer) ref = new URL(document.referrer).hostname;
+  } catch {}
+  const external = ref && ref !== location.hostname;
+  if (!utm.utm_source && external) {
+    utm.utm_source = /(^|\.)instagram\.com$/.test(ref)
+      ? "instagram"
+      : /(^|\.)vk\.(com|ru)$/.test(ref)
+        ? "vk"
+        : /(^|\.)t\.me$/.test(ref)
+          ? "telegram"
+          : /(^|\.)(yandex|google)\.(ru|com)$/.test(ref)
+            ? "search"
+            : "unknown";
+  }
+  const last = readStorage("sessionStorage", "dogi.visit", null);
+  const fresh = !last || Date.now() - last.time > 1800000;
+  if (!utm.utm_source && !fresh) return;
+  if (!utm.utm_source) utm.utm_source = ref ? "unknown" : "direct";
+  save("sessionStorage", "dogi.utm", utm);
+  const key = JSON.stringify(utm);
+  if (!fresh && last.key === key) return;
+  save("sessionStorage", "dogi.visit", { time: Date.now(), key });
+  api("visit", {
+    body: { utm_source: utm.utm_source, utm_medium: utm.utm_medium },
+  }).catch(() => {});
+}
 function activeProduct() {
   const h = location.hash.slice(1);
   return initial.some((p) => p.id === h) ? h : null;
@@ -48,19 +94,7 @@ function App() {
       .catch(() => {});
   useEffect(() => {
     refresh();
-    const url = new URL(location.href),
-      utm = {};
-    for (const k of [
-      "utm_source",
-      "utm_medium",
-      "utm_campaign",
-      "utm_content",
-      "utm_term",
-    ]) {
-      if (url.searchParams.get(k))
-        utm[k] = url.searchParams.get(k).slice(0, 160);
-    }
-    if (Object.keys(utm).length) save("sessionStorage", "dogi.utm", utm);
+    recordVisit();
     const handleHash = () => {
       if (!location.hash) return;
       const product = activeProduct(),

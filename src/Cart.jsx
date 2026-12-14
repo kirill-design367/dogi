@@ -13,6 +13,7 @@ const statuses = {
   pending: "Ожидает тестовой оплаты",
   test_paid: "Тестовая оплата подтверждена",
   test_declined: "Тестовая оплата отклонена",
+  cancelled: "Заказ отменён",
   expired: "Время резерва истекло",
 };
 const fields = [

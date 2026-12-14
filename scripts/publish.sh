@@ -41,6 +41,9 @@ else
     echo 'Не найдена конфигурация работающего магазина.' >&2
     exit 1
   fi
+  if [[ -f "$src/server/backup.php" ]]; then
+    "$php" "$src/server/backup.php" "$private/backups"
+  fi
   "$php" "$src/server/migrate.php"
   if [[ -d $doc/dogi-builds/$id ]]; then
     [[ $(cat "$doc/dogi-builds/$id/revision.txt") == "$id" ]] || exit 1
@@ -89,4 +92,8 @@ if ! health "$base"; then
   exit 1
 fi
 if [[ -n $active ]]; then printf '%s\n' "$active" > "$private/previous"; fi
+src="$private/releases/$id"
+if [[ -f "$src/server/crm/publish.sh" ]]; then
+  bash "$src/server/crm/publish.sh" "$php"
+fi
 echo "https://dogibox.shop — $id"

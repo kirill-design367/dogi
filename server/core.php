@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . "/contacts.php";
 final class ApiError extends RuntimeException {}
 function reject(int $code, string $message): never
 {
@@ -27,6 +28,7 @@ function db(): PDO
         config("DB_PASSWORD"),
         [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::MYSQL_ATTR_INIT_COMMAND => "SET time_zone = '+00:00'",
             PDO::ATTR_EMULATE_PREPARES => false,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         ],
@@ -99,9 +101,10 @@ function catalog(): array
         $p["extras"] = json_decode($p["extras"], true);
         $p["treats"] = json_decode($p["treats"], true);
         $source = $products[$p["id"]] ?? null;
-        $p["weightGrams"] = ($source["treats"] ?? null) === $p["treats"]
-            ? $source["weightGrams"]
-            : array_fill(0, count($p["treats"]), null);
+        $p["weightGrams"] =
+            ($source["treats"] ?? null) === $p["treats"]
+                ? $source["weightGrams"]
+                : array_fill(0, count($p["treats"]), null);
         foreach (["grams", "price", "available"] as $k) {
             $p[$k] = (int) $p[$k];
         }
@@ -187,7 +190,7 @@ function authorised(string $id): array
     }
     return $o;
 }
-function checkout(array $in): array
+function checkout(array $in, ?array $staff = null): array
 {
     $key = $_SERVER["HTTP_IDEMPOTENCY_KEY"] ?? "";
     if (
@@ -220,9 +223,9 @@ function checkout(array $in): array
     }
     $name = field($c, "name", 100);
     $phone = field($c, "phone", 30);
-    $email = field($c, "email", 180);
+    $email = field($c, "email", 180, (bool) $staff);
     if (
-        !filter_var($email, FILTER_VALIDATE_EMAIL) ||
+        ((!$staff || $email) && !filter_var($email, FILTER_VALIDATE_EMAIL)) ||
         !preg_match('/^\+?[0-9 ()-]+$/D', $phone) ||
         !preg_match('/^\d{10,15}$/D', preg_replace("/\D/", "", $phone))
     ) {
@@ -230,10 +233,11 @@ function checkout(array $in): array
     }
     $pet = field($c, "pet", 80, true);
     $city = field($c, "city", 100);
-    $pickup = field($c, "pickup", 40);
+    $pickup = field($c, "pickup", $staff ? 160 : 40);
     if (
-        !in_array($pickup, ["sandbox-center", "sandbox-station"], true) ||
-        ($in["consent"] ?? false) !== true
+        !$staff &&
+        (!in_array($pickup, ["sandbox-center", "sandbox-station"], true) ||
+            ($in["consent"] ?? false) !== true)
     ) {
         reject(422, "Выберите тестовый пункт выдачи и подтвердите согласие.");
     }
@@ -252,12 +256,11 @@ function checkout(array $in): array
             $utm[$k] = $v;
         }
     }
-    $hash = fingerprint(
-        json_encode(
-            [$items, $name, $phone, $email, $pet, $city, $pickup, $utm],
-            JSON_THROW_ON_ERROR,
-        ),
-    );
+    $signature = [$items, $name, $phone, $email, $pet, $city, $pickup, $utm];
+    if ($staff) {
+        $signature[] = $staff;
+    }
+    $hash = fingerprint(json_encode($signature, JSON_THROW_ON_ERROR));
     // A connection-scoped lock serialises retries before any inventory or customer write.
     if (
         (int) query("SELECT GET_LOCK(?,5)", ["dogi:" . $key])->fetchColumn() !==
@@ -297,15 +300,33 @@ function checkout(array $in): array
         if (($in["expectedTotal"] ?? null) !== $total) {
             reject(409, "Цена изменилась. Обновите каталог.");
         }
-        query("INSERT INTO customers(contact_encrypted) VALUES (?)", [
-            seal(compact("name", "phone", "email")),
-        ]);
-        $cid = db()->lastInsertId();
-        if ($pet !== "") {
-            query("INSERT INTO pets(customer_id,name_encrypted) VALUES (?,?)", [
-                $cid,
-                seal(compact("pet")),
-            ]);
+        $discount = $staff["discount"] ?? 0;
+        if ($discount < 0 || $discount >= $total) {
+            reject(422, "Скидка должна быть меньше суммы заказа.");
+        }
+        $total -= $discount;
+        $cid =
+            $staff["customer"] ??
+            registerContact(compact("name", "phone", "email", "city"));
+        if ($pet !== "" && !$staff) {
+            $found = false;
+            foreach (
+                query(
+                    "SELECT name_encrypted FROM pets WHERE customer_id=? FOR UPDATE",
+                    [$cid],
+                )
+                as $row
+            ) {
+                if (unseal($row["name_encrypted"])["pet"] === $pet) {
+                    $found = true;
+                }
+            }
+            if (!$found) {
+                query(
+                    "INSERT INTO pets(customer_id,name_encrypted) VALUES (?,?)",
+                    [$cid, seal(compact("pet"))],
+                );
+            }
         }
         $id = bin2hex(random_bytes(12));
         query(
@@ -336,6 +357,28 @@ function checkout(array $in): array
             $id,
             json_encode((object) $utm),
         ]);
+        $lead = $staff["lead"] ?? null;
+        if (
+            $lead &&
+            !query(
+                "UPDATE crm_leads SET stage='converted' WHERE id=? AND customer_id=? AND stage IN ('new','working')",
+                [$lead, $cid],
+            )->rowCount()
+        ) {
+            reject(409, "Заявка уже обработана или клиент изменился.");
+        }
+        $details = compact("name", "phone", "email", "pet", "discount") + [
+            "note" => $staff["note"] ?? "",
+            "due" => $staff["due"] ?? "",
+            "source" => $staff["source"] ?? channel($utm),
+        ];
+        query(
+            "INSERT INTO crm_fulfillment(order_id,lead_id,details) VALUES (?,?,?)",
+            [$id, $lead, seal($details)],
+        );
+        if ($staff) {
+            audit($staff["role"], "createOrder", $id);
+        }
         event($id, "pending");
         db()->commit();
         $order = query("SELECT * FROM orders WHERE id=?", [$id])->fetch();
@@ -347,7 +390,7 @@ function checkout(array $in): array
         query("SELECT RELEASE_LOCK(?)", ["dogi:" . $key]);
     }
 }
-function applyTestEvent(array $data): array
+function applyTestEvent(array $data, ?string $actor = null): array
 {
     $id = field($data, "order", 24);
     $eventId = field($data, "event", 80);
@@ -390,6 +433,9 @@ function applyTestEvent(array $data): array
         query("UPDATE orders SET status=? WHERE id=?", [$result, $id]);
         if ($result === "test_declined") {
             releaseStock($id);
+        }
+        if ($actor) {
+            audit($actor, "testPayment", $id);
         }
         event($id, $result);
         $o["status"] = $result;

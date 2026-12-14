@@ -34,6 +34,17 @@ try {
     if ($route === "products" && $method === "GET") {
         expireOrders();
         $out = catalog();
+    } elseif ($route === "visit" && $method === "POST") {
+        limitRequests("visit", 100);
+        $source = channel([
+            "utm_source" => field($body, "utm_source", 160, true),
+            "utm_medium" => field($body, "utm_medium", 160, true),
+        ]);
+        query(
+            "INSERT INTO crm_visits VALUES (DATE(UTC_TIMESTAMP()+INTERVAL 3 HOUR),?,1) ON DUPLICATE KEY UPDATE hits=hits+1",
+            [$source],
+        );
+        $out = ["ok" => true];
     } elseif ($route === "reviews" && $method === "GET") {
         $out = query(
             "SELECT id,pet_name,body,media_path,media_type FROM reviews WHERE published=1 ORDER BY created_at DESC,id DESC LIMIT 200",

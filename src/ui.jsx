@@ -165,7 +165,10 @@ export async function api(route, { body, headers = {}, signal } = {}) {
   if (!r.ok) throw Error(data.error || "Не удалось выполнить запрос.");
   return data;
 }
+let sessionUtm;
 export function readStorage(storage, key, initial) {
+  if (storage === "sessionStorage" && key === "dogi.utm" && sessionUtm)
+    return sessionUtm;
   try {
     return JSON.parse(window[storage].getItem(key)) ?? initial;
   } catch {
@@ -173,6 +176,7 @@ export function readStorage(storage, key, initial) {
   }
 }
 export function save(storage, key, value) {
+  if (storage === "sessionStorage" && key === "dogi.utm") sessionUtm = value;
   try {
     window[storage].setItem(key, JSON.stringify(value));
   } catch {}

@@ -40,6 +40,7 @@ jobs:
           find public/api server -name '*.php' -exec php -l {} \; | tee /tmp/dogi-lint
           ! grep -q 'Errors parsing' /tmp/dogi-lint || exit 1
           npm run build -- --base="/dogi-builds/$ID/"
+          npm run build:crm
           sudo systemctl start mysql
           mysql -uroot -proot -e 'CREATE DATABASE dogi CHARACTER SET utf8mb4'
           export DOGI_DSN='mysql:host=127.0.0.1;dbname=dogi;charset=utf8mb4' DOGI_DB_USER=root DOGI_DB_PASSWORD=root DOGI_MODE=sandbox
@@ -49,7 +50,16 @@ jobs:
           curl -fsS --retry 5 --retry-connrefused 'http://127.0.0.1:8090/api/index.php?r=products' >/dev/null
           npm test
           php tests/webhook.php
-          tar czf "$RUNNER_TEMP/site.tgz" dist server database
+          php server/crm/bootstrap.php "$RUNNER_TEMP/test-owner"
+          php -S 127.0.0.1:8091 -t crm-dist server/crm/local.php >/tmp/dogi-crm.log 2>&1 &
+          curl -fsS --retry 5 --retry-connrefused 'http://127.0.0.1:8091/' >/dev/null
+          node tests/crm.mjs "$RUNNER_TEMP/test-owner"
+          CHROMIUM_PATH="$(command -v google-chrome)" node tests/crm-browser.mjs "$RUNNER_TEMP/test-owner"
+          php server/backup.php "$RUNNER_TEMP/backups"
+          mysql -uroot -proot -e 'CREATE DATABASE dogi_restore CHARACTER SET utf8mb4'
+          gzip -dc "$RUNNER_TEMP"/backups/*.sql.gz | mysql -uroot -proot dogi_restore
+          test "$(mysql -N -uroot -proot -e 'SELECT COUNT(*) FROM dogi_restore.crm_leads')" -ge 1
+          tar czf "$RUNNER_TEMP/site.tgz" dist crm-dist server database
       - name: Prepare verified release for REG.RU
         if: env.HAS_SSH != 'true'
         env:
@@ -127,6 +137,9 @@ jobs:
           persist-credentials: false
       - name: Check public DNS, TLS, redirects and mobile responses
         run: bash scripts/availability.sh
+      - name: Check CRM DNS, TLS and anonymous access
+        if: always()
+        run: bash scripts/check-crm.sh
   availability:
     needs: publish
     if: always() && github.ref == 'refs/heads/main' && (needs.publish.result == 'success' || inputs.operation == 'check') && inputs.operation != 'rollback'

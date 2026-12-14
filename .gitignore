@@ -9,3 +9,4 @@ playwright-report/
 
 .local/
 server/local.php
+crm-dist/
