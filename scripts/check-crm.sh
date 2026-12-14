@@ -4,6 +4,7 @@ host=crm.dogibox.shop
 base="https://$host"
 echo "::notice::DNS NS $(dig +short dogibox.shop NS | xargs) · $host A $(dig +short "$host" A | xargs) AAAA $(dig +short "$host" AAAA | xargs)"
 if ! curl -fsS --max-time 12 -D "$RUNNER_TEMP/crm-head" "$base/" -o "$RUNNER_TEMP/crm-start" || ! grep -q 'DOGI · Управление' "$RUNNER_TEMP/crm-start"; then
+  bash scripts/crm-status.sh
   echo "::warning::CRM not available yet. Check A record, website root, PHP 8.4, index.php precedence and TLS on REG.RU."
   exit 0
 fi
