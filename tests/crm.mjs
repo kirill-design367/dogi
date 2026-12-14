@@ -135,6 +135,8 @@ assert.equal(after.clients.find((c) => c.id === customer).pets.length, 2);
 assert.ok(after.visits.some((x) => x.source === "bio"));
 await admin("fulfillment", { id: web.id, action: "cancelled", revision: 0 });
 assert.equal(await stock(), initial.catalog[1].available);
+const { operations } = await import("./operations.mjs");
+await operations({ owner, admin, customer, web });
 await owner("admin", { enabled: false });
 await admin("state", null, 401);
 await owner("logout", {});

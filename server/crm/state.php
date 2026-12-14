@@ -130,6 +130,7 @@ function crmState(array $me): array
             "SELECT action_name AS action,role_id AS role,entity,happened_at AS date FROM crm_log ORDER BY id DESC LIMIT 100",
         )->fetchAll();
     }
+    businessState($me, $result);
     db()->commit();
     return $result;
 }

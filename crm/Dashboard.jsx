@@ -1,3 +1,5 @@
+import { warehouseAlerts } from "./Operations";
+import { totals } from "./accounting";
 import React, { useState } from "react";
 import {
   CalendarDays,
@@ -29,19 +31,31 @@ const shift = (d, n) =>
   new Date(Date.parse(d) + 86400000 * n).toISOString().slice(0, 10);
 const sum = (rows) => rows.reduce((s, o) => s + o.total, 0);
 function Chart({ dates, orders }) {
+  const { data } = useApp();
   const [metric, set] = useState("orders"),
     [index, hover] = useState(null);
-  const isSales = metric === "sales",
+  const profit = metric === "profit",
+    isSales = metric !== "orders",
     fmt = isSales ? rub : num;
   const points = Object.fromEntries(dates.map((d) => [d, 0]));
   for (const o of orders) {
     if (isSales && !paid(o)) continue;
     points[day(o.date)] += isSales ? o.total : 1;
   }
+  if (profit)
+    for (const d of dates)
+      points[d] = totals(
+        data,
+        orders.filter((o) => paid(o) && day(o.date) === d),
+        d,
+        d,
+      ).net;
   const values = Object.values(points),
-    max = Math.max(4, Math.ceil(Math.max(...values) / 4) * 4);
+    min = Math.min(0, ...values),
+    max = Math.max(4, ...values),
+    range = max - min;
   const x = (i) => (dates.length === 1 ? 50 : (i * 100) / (dates.length - 1));
-  const y = (i) => 100 - (values[i] * 100) / max;
+  const y = (i) => 100 - ((values[i] - min) * 100) / range;
   const path = values
     .map((_, i) => (i ? "L" : "M") + x(i) + " " + y(i))
     .join(" ");
@@ -57,81 +71,95 @@ function Chart({ dates, orders }) {
           >
             Заказы
           </button>
-          <button className={isSales ? "on" : ""} onClick={() => set("sales")}>
+          <button
+            className={metric === "sales" ? "on" : ""}
+            onClick={() => set("sales")}
+          >
             Выручка
+          </button>
+          <button className={profit ? "on" : ""} onClick={() => set("profit")}>
+            Прибыль
           </button>
         </div>
       </div>
       <p>
-        {!isSales
-          ? "Создано заказов, включая тестовые"
-          : "Оплаченные заказы без тестовых платежей"}
+        {profit
+          ? "Чистая прибыль с учётом внесённых расходов"
+          : !isSales
+            ? "Создано заказов, включая тестовые"
+            : "Оплаченные заказы без тестовых платежей"}
       </p>
-      <div
-        className="plot"
-        onPointerLeave={() => hover(null)}
-        onPointerMove={(e) => {
-          const r = e.currentTarget.getBoundingClientRect();
-          hover(
-            Math.max(
-              0,
-              Math.round(((e.clientX - r.left) / r.width) * (dates.length - 1)),
-            ),
-          );
-        }}
-      >
-        {[0, 1, 2, 3, 4].map((i) => (
-          <div className="gridline" key={i} style={{ top: i * 25 + "%" }}>
-            <span>{num(((4 - i) * max) / 4)}</span>
-          </div>
-        ))}
-        <svg
-          viewBox="0 0 100 100"
-          preserveAspectRatio="none"
-          aria-label={"За период " + fmt(values.reduce((a, b) => a + b, 0))}
-        >
-          <defs>
-            <linearGradient id="under" x1="0" y1="0" x2="0" y2="1">
-              <stop stopColor="#b9804c" stopOpacity=".23" />
-              <stop offset="100%" stopColor="#b9804c" stopOpacity=".015" />
-            </linearGradient>
-          </defs>
-          {dates.length > 1 && (
-            <>
-              <path d={path + " V100 H0 Z"} fill="url(#under)" />
-              <path
-                d={path}
-                stroke="#ad703f"
-                strokeWidth="2.5"
-                vectorEffect="non-scaling-stroke"
-                strokeLinejoin="round"
-                fill="none"
-              />
-            </>
-          )}
-        </svg>
+      {values.includes(null) ? (
+        <Empty>Недостаточно данных о себестоимости</Empty>
+      ) : (
         <div
-          className="dot"
-          style={{ top: y(idx) + "%", left: x(idx) + "%" }}
-        />
-        {(index !== null || dates.length === 1) && (
-          <span
-            className="tip"
-            style={{ left: Math.min(82, Math.max(18, x(idx))) + "%" }}
+          className="plot"
+          onPointerLeave={() => hover(null)}
+          onPointerMove={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            hover(
+              Math.max(
+                0,
+                Math.round(
+                  ((e.clientX - r.left) / r.width) * (dates.length - 1),
+                ),
+              ),
+            );
+          }}
+        >
+          {[0, 1, 2, 3, 4].map((i) => (
+            <div className="gridline" key={i} style={{ top: i * 25 + "%" }}>
+              <span>{num(min + ((4 - i) * range) / 4)}</span>
+            </div>
+          ))}
+          <svg
+            viewBox="0 0 100 100"
+            preserveAspectRatio="none"
+            aria-label={"За период " + fmt(values.reduce((a, b) => a + b, 0))}
           >
-            {dateLabel(dates[idx])} · {fmt(values[idx])}
-          </span>
-        )}
-        {dates.map(
-          (d, i) =>
-            (i === dates.length - 1 ||
-              (dates.length - 1 - i) % Math.ceil(dates.length / 4) === 0) && (
-              <span className="axis" key={d} style={{ left: x(i) + "%" }}>
-                {dateLabel(d)}
-              </span>
-            ),
-        )}
-      </div>
+            <defs>
+              <linearGradient id="under" x1="0" y1="0" x2="0" y2="1">
+                <stop stopColor="#b9804c" stopOpacity=".23" />
+                <stop offset="100%" stopColor="#b9804c" stopOpacity=".015" />
+              </linearGradient>
+            </defs>
+            {dates.length > 1 && (
+              <>
+                <path d={path + " V100 H0 Z"} fill="url(#under)" />
+                <path
+                  d={path}
+                  stroke="#ad703f"
+                  strokeWidth="2.5"
+                  vectorEffect="non-scaling-stroke"
+                  strokeLinejoin="round"
+                  fill="none"
+                />
+              </>
+            )}
+          </svg>
+          <div
+            className="dot"
+            style={{ top: y(idx) + "%", left: x(idx) + "%" }}
+          />
+          {(index !== null || dates.length === 1) && (
+            <span
+              className="tip"
+              style={{ left: Math.min(82, Math.max(18, x(idx))) + "%" }}
+            >
+              {dateLabel(dates[idx])} · {fmt(values[idx])}
+            </span>
+          )}
+          {dates.map(
+            (d, i) =>
+              (i === dates.length - 1 ||
+                (dates.length - 1 - i) % Math.ceil(dates.length / 4) === 0) && (
+                <span className="axis" key={d} style={{ left: x(i) + "%" }}>
+                  {dateLabel(d)}
+                </span>
+              ),
+          )}
+        </div>
+      )}
     </section>
   );
 }
@@ -171,6 +199,32 @@ function Attention() {
       "waiting",
     ],
   ];
+  items.push([
+    MessageCircle,
+    "Связаться по повторному заказу",
+    data.clients.filter((c) => c.reminder && c.reminder <= day()).length,
+    "people",
+    "follow",
+  ]);
+  const { low, expiry } = warehouseAlerts(data);
+  items.push(
+    [Box, "Пора докупить", low.length, "stock", "low"],
+    [
+      CalendarDays,
+      "Срок годности до 7 дней или истёк",
+      expiry.length,
+      "stock",
+      "expiry",
+    ],
+  );
+  if (data.posts && !data.posts.some((x) => x.date === shift(day(), 1)))
+    items.push([
+      CalendarDays,
+      "На завтра нет публикаций",
+      1,
+      "studio",
+      "calendar",
+    ]);
   const overdue = data.orders.filter(
     (o) =>
       o.due &&
@@ -197,7 +251,7 @@ function Attention() {
               <Icon />
             </span>
             <span className="grow">{t}</span>
-            <strong>{n}</strong>
+            <strong>{page === "studio" ? "" : n}</strong>
             <ChevronRight />
           </button>
         ))}
@@ -212,7 +266,7 @@ function Attention() {
   );
 }
 export default function Dashboard() {
-  const { data, go } = useApp();
+  const { data, go, open } = useApp();
   const [period, setPeriod] = useState("7"),
     today = day();
   const [range, setRange] = useState([shift(today, -6), today]);
@@ -246,7 +300,15 @@ export default function Dashboard() {
   const prior = previous.filter(paid);
   const metrics = [
     [Wallet, "Выручка", sum(sales), sum(prior), rub],
-    [ChartNoAxesCombined, "Прибыль", null],
+    [
+      ChartNoAxesCombined,
+      "Прибыль",
+      valid ? totals(data, sales, start, end).net : null,
+      valid
+        ? totals(data, prior, shift(start, -count), shift(start, -1)).net
+        : null,
+      rub,
+    ],
     [ShoppingBag, "Заказы", orders.length, previous.length, num],
     [ReceiptText, "Средний чек", avg(sales), avg(prior), rub],
   ];
@@ -334,10 +396,10 @@ export default function Dashboard() {
                   <p>
                     {value === null
                       ? "Нет данных о затратах"
-                      : old === 0
+                      : old == null || old === 0
                         ? "Нет базы сравнения"
                         : (value > old ? "+" : "") +
-                          num(((value - old) / old) * 100) +
+                          num(((value - old) / Math.abs(old)) * 100) +
                           "% к прошлому периоду"}
                   </p>
                 </section>
@@ -387,13 +449,19 @@ export default function Dashboard() {
             </section>
             <section className="panel">
               <h2>Боксы</h2>
-              <p>Доступно сейчас, без резервов</p>
+              <p>
+                Доступно без резервов. Боксы с общей начинкой рассчитаны по
+                отдельности.
+              </p>
               {data.catalog.map((p) => (
                 <div className="lineRow" key={p.id}>
                   <span className="grow">
                     <strong>{p.id}</strong>
                     <small>
-                      {p.grams} г · {p.treats.length} видов
+                      {p.grams} г ·{" "}
+                      {data.recipes[p.id]?.enabled
+                        ? "по техкарте"
+                        : "готовые · тест"}
                     </small>
                   </span>
                   <span className="end">
@@ -412,6 +480,90 @@ export default function Dashboard() {
               ))}
             </section>
           </div>
+          {data.materials.length > 0 && (
+            <section className="panel">
+              <div className="bar">
+                <h2>Остатки компонентов</h2>
+                <button className="link" onClick={() => go("stock")}>
+                  Склад <ArrowUpRight />
+                </button>
+              </div>
+              {warehouseAlerts(data)
+                .items.sort((a, b) => Number(b.low) - Number(a.low))
+                .slice(0, 5)
+                .map((m) => (
+                  <button
+                    className="lineRow"
+                    key={m.id}
+                    onClick={() => open("lots", m)}
+                  >
+                    <span className="grow">
+                      {m.name}
+                      {m.low && <small className="warn">Пора докупить</small>}
+                    </span>
+                    <strong>
+                      {num(m.free)} {m.unit}
+                    </strong>
+                  </button>
+                ))}
+            </section>
+          )}
+          {data.posts?.some(
+            (p) =>
+              [today, shift(today, 1)].includes(p.shoot) &&
+              ["idea", "script", "shoot"].includes(p.stage),
+          ) && (
+            <section className="panel">
+              <h2>Что снимать</h2>
+              {data.posts
+                .filter(
+                  (p) =>
+                    [today, shift(today, 1)].includes(p.shoot) &&
+                    ["idea", "script", "shoot"].includes(p.stage),
+                )
+                .sort((a, b) => a.shoot.localeCompare(b.shoot))
+                .map((p) => (
+                  <button
+                    key={p.id}
+                    className="lineRow"
+                    onClick={() => open("publication", p)}
+                  >
+                    <span className="grow">{p.title}</span>
+                    {p.shoot === today ? "Сегодня" : "Завтра"}
+                  </button>
+                ))}
+            </section>
+          )}
+          {data.posts && (
+            <section className="panel">
+              <div className="bar">
+                <h2>Ближайшие публикации</h2>
+                <button
+                  className="link"
+                  onClick={() => go("studio", "calendar")}
+                >
+                  Календарь <ArrowUpRight />
+                </button>
+              </div>
+              {data.posts
+                .filter((x) => x.date >= today && x.stage !== "live")
+                .sort((a, b) => a.date.localeCompare(b.date))
+                .slice(0, 3)
+                .map((p) => (
+                  <button
+                    key={p.id}
+                    className="lineRow"
+                    onClick={() => open("publication", p)}
+                  >
+                    <span className="grow">{p.title}</span>
+                    {dateLabel(p.date)}
+                  </button>
+                ))}
+              {!data.posts.some(
+                (x) => x.date >= today && x.stage !== "live",
+              ) && <p>Запланированных материалов нет</p>}
+            </section>
+          )}
           {data.me.finance && (
             <section className="panel">
               <h2>Источники</h2>

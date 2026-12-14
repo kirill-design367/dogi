@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . "/contacts.php";
+require_once __DIR__ . "/stock.php";
 final class ApiError extends RuntimeException {}
 function reject(int $code, string $message): never
 {
@@ -89,7 +90,7 @@ function field(
 function catalog(): array
 {
     $rows = query(
-        "SELECT p.id,p.grams,p.treats,p.extras,v.price_rub AS price,IF(v.active=1,i.available,0) AS available FROM products p JOIN product_variants v ON v.product_id=p.id JOIN inventory i ON i.variant_id=v.id ORDER BY p.id",
+        "SELECT p.id,p.grams,p.treats,p.extras,v.price_rub AS price,v.active,IF(v.active=1,i.available,0) AS available FROM products p JOIN product_variants v ON v.product_id=p.id JOIN inventory i ON i.variant_id=v.id ORDER BY p.id",
     )->fetchAll();
     $catalog = json_decode(
         file_get_contents(dirname(__DIR__) . "/database/catalog.json"),
@@ -97,7 +98,12 @@ function catalog(): array
         flags: JSON_THROW_ON_ERROR,
     );
     $products = array_column($catalog, null, "id");
+    $limits = capacity(activeRecipes());
     foreach ($rows as &$p) {
+        if ($p["active"] && isset($limits[$p["id"]])) {
+            $p["available"] = $limits[$p["id"]];
+        }
+        unset($p["active"]);
         $p["extras"] = json_decode($p["extras"], true);
         $p["treats"] = json_decode($p["treats"], true);
         $source = $products[$p["id"]] ?? null;
@@ -144,8 +150,9 @@ function event(string $id, string $status): void
 }
 function releaseStock(string $id): void
 {
+    settleParts($id);
     query(
-        "UPDATE inventory i JOIN order_items oi ON oi.variant_id=i.variant_id SET i.available=i.available+oi.quantity WHERE oi.order_id=?",
+        "UPDATE inventory i JOIN order_items oi ON oi.variant_id=i.variant_id SET i.available=i.available+oi.quantity WHERE oi.order_id=? AND NOT EXISTS (SELECT 1 FROM allocations a WHERE a.order_id=oi.order_id AND a.sku=oi.variant_id)",
         [$id],
     );
 }
@@ -282,12 +289,13 @@ function checkout(array $in, ?array $staff = null): array
         }
         $total = 0;
         $lines = [];
+        $recipes = activeRecipes(true);
         foreach ($items as $id => $n) {
             $v = query(
                 "SELECT v.price_rub,i.available FROM product_variants v JOIN inventory i ON i.variant_id=v.id WHERE v.id=? AND v.active=1 FOR UPDATE",
                 [$id],
             )->fetch();
-            if (!$v || $n > (int) $v["available"]) {
+            if (!$v || (!isset($recipes[$id]) && $n > (int) $v["available"])) {
                 reject(
                     409,
                     "Недостаточно боксов " . $id . ". Измените количество.",
@@ -340,11 +348,14 @@ function checkout(array $in, ?array $staff = null): array
                 $n,
                 $price,
             ]);
-            query(
-                "UPDATE inventory SET available=available-? WHERE variant_id=?",
-                [$n, $sku],
-            );
+            if (!isset($recipes[$sku])) {
+                query(
+                    "UPDATE inventory SET available=available-? WHERE variant_id=?",
+                    [$n, $sku],
+                );
+            }
         }
+        reserveParts($id, $lines, $recipes);
         query("INSERT INTO payments VALUES (?,'sandbox','pending',?,NULL)", [
             $id,
             $total,

@@ -45,6 +45,9 @@ try {
             [$source],
         );
         $out = ["ok" => true];
+    } elseif ($route === "reviewMedia" && $method === "GET") {
+        require dirname(__DIR__, 2) . "/server/media.php";
+        serveMedia((int) ($_GET["id"] ?? 0), true);
     } elseif ($route === "reviews" && $method === "GET") {
         $out = query(
             "SELECT id,pet_name,body,media_path,media_type FROM reviews WHERE published=1 ORDER BY created_at DESC,id DESC LIMIT 200",

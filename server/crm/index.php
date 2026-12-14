@@ -38,6 +38,10 @@ require dirname(__DIR__) . "/core.php";
 require __DIR__ . "/auth.php";
 require __DIR__ . "/records.php";
 require __DIR__ . "/state.php";
+require __DIR__ . "/business.php";
+require __DIR__ . "/studio.php";
+require __DIR__ . "/providers.php";
+require dirname(__DIR__) . "/media.php";
 try {
     $cookie = $local ? "dogi_local" : "__Host-dogi";
     $route = $_GET["r"];
@@ -45,13 +49,14 @@ try {
     if ($write) {
         $origin = ($local ? "http://" : "https://") . $host;
         if (
-            ($_SERVER["HTTP_ORIGIN"] ?? "") !== $origin ||
+            ($route !== "chatplace" &&
+                ($_SERVER["HTTP_ORIGIN"] ?? "") !== $origin) ||
             !str_starts_with($_SERVER["CONTENT_TYPE"] ?? "", "application/json")
         ) {
             reject(403, "Неверный источник.");
         }
-        $raw = file_get_contents("php://input", false, null, 0, 1600001);
-        if (strlen($raw) > 1600000) {
+        $raw = file_get_contents("php://input", false, null, 0, 3200001);
+        if (strlen($raw) > 3200000) {
             reject(413, "Файл слишком большой.");
         }
         $body = json_decode($raw, true, 12);
@@ -61,7 +66,9 @@ try {
     } elseif ($_SERVER["REQUEST_METHOD"] !== "GET") {
         reject(405, "Недопустимый запрос.");
     }
-    if ($route === "login" && $write) {
+    if ($route === "chatplace" && $write) {
+        $out = incomingLead($body);
+    } elseif ($route === "login" && $write) {
         $out = login($body, $cookie, $local);
     } else {
         $me = authenticate($cookie, $write);
@@ -77,6 +84,17 @@ try {
                 expireOrders();
                 $out += crmState($me);
             }
+        } elseif (!$write && $route === "asset") {
+            $asset = (int) ($_GET["id"] ?? 0);
+            if (
+                $me["role"] !== "owner" &&
+                !query("SELECT 1 FROM review_links WHERE asset=?", [
+                    $asset,
+                ])->fetch()
+            ) {
+                reject(403, "Нет доступа.");
+            }
+            serveMedia($asset, false);
         } elseif (!$write && $route === "photo") {
             $encoded = query("SELECT content FROM crm_photos WHERE pet_id=?", [
                 (int) ($_GET["id"] ?? 0),
@@ -89,12 +107,21 @@ try {
             exit();
         } elseif ($write) {
             limitRequests("crmWrite", 240);
-            if (in_array($route, ["order", "simulate"], true)) {
+            if ($route === "providerTest" || $route === "assistant") {
+                if ($me["role"] !== "owner") {
+                    reject(403, "Только для собственника.");
+                }
+                $out = callProvider($route, $body);
+            } elseif (in_array($route, ["order", "simulate"], true)) {
                 expireOrders();
                 $out = crmCheckout($body, $me["role"], $route);
             } else {
                 db()->beginTransaction();
-                if (in_array($route, ["admin", "password", "logout"], true)) {
+                if (in_array($route, OPS, true)) {
+                    $out = businessWrite($me, $route, $body);
+                } elseif (
+                    in_array($route, ["admin", "password", "logout"], true)
+                ) {
                     staffSettings($me, $route, $body);
                     $out = ["ok" => true];
                 } else {

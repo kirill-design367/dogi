@@ -1067,3 +1067,270 @@ summary {
     transition: none !important;
   }
 }
+.wrap {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  background: #eeede8;
+  width: fit-content;
+  padding: 4px;
+  border-radius: 19px;
+}
+.switches button {
+  padding: 9px 15px;
+  border-radius: 16px;
+  font-size: 13px;
+  min-height: 36px;
+}
+.switches [aria-pressed="true"] {
+  background: white;
+  box-shadow: 0 1px 4px #322a1912;
+  font-weight: 550;
+}
+.content > .switches {
+  margin-bottom: 16px;
+}
+textarea {
+  padding: 12px;
+  resize: vertical;
+  min-height: 94px;
+  border: 1px solid #dfded7;
+  background: white;
+  border-radius: 13px;
+  font: inherit;
+  font-weight: 400;
+}
+textarea:focus {
+  outline: 1px solid #bda47e;
+}
+textarea,
+code,
+.answer {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+code,
+.answer {
+  padding: 14px;
+  background: var(--beige);
+  border-radius: 12px;
+}
+details[open] > summary {
+  margin-bottom: 14px;
+}
+.triptych {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.recipeInfo {
+  width: 100%;
+  text-align: left;
+  padding: 4px;
+}
+.recipeInfo h2 {
+  margin: 22px 0 10px;
+  font-size: 30px;
+}
+.recipeInfo p {
+  margin: 6px 0;
+}
+button.panel {
+  display: grid;
+  gap: 16px;
+  text-align: left;
+  align-items: start;
+}
+.warn {
+  color: #9a4f21;
+}
+.compact {
+  width: auto;
+  max-width: 100%;
+}
+.board,
+.spark {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 16px;
+  align-items: stretch;
+  scroll-snap-type: x proximity;
+}
+.board section {
+  background: #efeee9;
+  flex: 1 0 215px;
+  min-height: 300px;
+  border-radius: 22px;
+  padding: 12px;
+  scroll-snap-align: start;
+}
+.board section > .bar {
+  padding: 2px 6px 12px;
+}
+.tile {
+  background: white;
+  padding: 12px;
+  border-radius: 16px;
+  margin-bottom: 8px;
+}
+.tile .bar {
+  margin-top: 12px;
+}
+.post {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  align-items: start;
+  width: 100%;
+  padding: 5px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.post .thumb {
+  width: 100%;
+  height: 142px;
+}
+.thumb {
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: 13px;
+}
+.calendar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+}
+.calendar > div {
+  border-radius: 14px;
+  min-height: 92px;
+  padding: 7px;
+  background: #f7f6f2;
+}
+.calendar.day {
+  grid-template-columns: 1fr;
+}
+.calendar .today {
+  background: #f4e6d5;
+  box-shadow: inset 0 0 0 1px #dbc097;
+}
+.calendar .outside {
+  opacity: 0.55;
+}
+.calendar button.bar {
+  width: 100%;
+  font-size: 12px;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+.calendar .post {
+  background: white;
+  margin: 4px 0;
+  font-size: 13px;
+}
+.calendar .post .thumb,
+.calendar .post .avatar {
+  display: none;
+}
+.spark {
+  align-items: end;
+  padding-top: 18px;
+}
+.spark button {
+  display: grid;
+  justify-items: center;
+  align-content: end;
+  gap: 5px;
+  min-width: 70px;
+}
+.spark i {
+  background: #c09a6a;
+  width: 32px;
+  border-radius: 8px 8px 0 0;
+}
+label.check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.check input {
+  flex: none;
+}
+.panel .bar,
+.lineRow,
+.panel,
+.post,
+.stack > * {
+  min-width: 0;
+}
+.panel,
+.lineRow {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1100px) {
+  .triptych {
+    grid-template-columns: 1fr 1fr;
+  }
+  .calendar {
+    grid-template-columns: repeat(7, minmax(126px, 1fr));
+    overflow-x: auto;
+  }
+}
+@media (max-width: 760px) {
+  nav {
+    grid-template-columns: repeat(var(--count), minmax(0, 1fr));
+  }
+  nav button {
+    font-size: clamp(9px, 2.45vw, 11px);
+    letter-spacing: -0.04em;
+    min-width: 0;
+  }
+  .switches {
+    max-width: 100%;
+  }
+  .switches button {
+    padding: 8px 10px;
+    font-size: 12px;
+  }
+  .triptych {
+    grid-template-columns: 1fr;
+  }
+  .chart .bar {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .calendar.week {
+    display: flex;
+    flex-direction: column;
+  }
+  .calendar.week > div {
+    min-height: 54px;
+  }
+  .board section {
+    flex-basis: 74%;
+  }
+  textarea {
+    font-size: 16px;
+  }
+}
+@media (max-width: 385px) {
+  nav button {
+    font-size: 0;
+    gap: 0;
+    min-height: 44px;
+  }
+  nav button b {
+    font-size: 10px;
+  }
+  nav button svg {
+    width: 21px;
+    height: 21px;
+  }
+}

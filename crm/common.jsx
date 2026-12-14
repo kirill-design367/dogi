@@ -40,6 +40,18 @@ export const leads = {
 export const actions = {
   ...payments,
   ...stages,
+  material: "Материал",
+  receipt: "Приход",
+  stock: "Корректировка",
+  recipe: "Техкарта",
+  expense: "Расход",
+  endExpense: "Изменение расхода",
+  publication: "Публикация",
+  asset: "Медиатека",
+  review: "Отзыв",
+  inbound: "ChatPlace",
+  connection: "Интеграции",
+  importStats: "Импорт",
   login: "Вход",
   logout: "Выход",
   password: "Смена пароля",
@@ -52,9 +64,9 @@ export const actions = {
   edit: "Данные отправки",
 };
 export const roleName = (r) =>
-  r === "owner" ? "Собственник" : "Администратор";
+  r === "system" ? "Система" : r === "owner" ? "Собственник" : "Администратор";
 export const num = (x) =>
-    Number(x).toLocaleString("ru-RU", { maximumFractionDigits: 1 }),
+    Number(x).toLocaleString("ru-RU", { maximumFractionDigits: 2 }),
   rub = (x) => num(x) + " ₽";
 export const short = (id) => "№ " + String(id).slice(-8).toUpperCase();
 export const msk = (x) =>
@@ -118,6 +130,7 @@ export function PersonRow({ c }) {
       <span className="grow">
         <strong>{c.name}</strong>
         <small>{c.phone || c.email || c.instagram || c.telegram}</small>
+        {c.reminder && <small>Связаться · {c.reminder}</small>}
       </span>
       <span className="end">
         {c.city}

@@ -170,16 +170,22 @@ export default function ReviewFeed() {
       .then((rows) =>
         setItems(
           rows.length
-            ? rows.slice(0, 16).map((row) => {
-                const media = /^\/media\/reviews\/[\w.-]+$/.test(row.media_path)
-                  ? row.media_path
-                  : null;
-                return {
-                  ...row,
-                  photo: row.media_type !== "video" ? media : null,
-                  video: row.media_type === "video" ? media : null,
-                };
-              })
+            ? rows
+                .slice(0, 16)
+                .map((row) => {
+                  const media =
+                    row.media_path ===
+                      "/api/index.php?r=reviewMedia&id=" + row.id ||
+                    /^\/media\/reviews\/[\w.-]+$/.test(row.media_path)
+                      ? row.media_path
+                      : null;
+                  return {
+                    ...row,
+                    photo: row.media_type !== "video" ? media : null,
+                    video: row.media_type === "video" ? media : null,
+                  };
+                })
+                .concat(albumCards.slice(0, Math.max(0, 8 - rows.length)))
             : albumCards,
         ),
       )

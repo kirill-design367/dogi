@@ -51,7 +51,10 @@ function uuidKey(array $in): string
 }
 function saveClient(array $in, int $id): int
 {
-    $c = ["name" => field($in, "name", 100)];
+    $c = [
+        "name" => field($in, "name", 100),
+        "reminder" => optionalDate($in, "reminder"),
+    ];
     foreach (
         [
             "phone" => 30,
@@ -225,6 +228,13 @@ function fulfillment(array $in, string $role): array
                 ($action === "packing" && $o["status"] === "pending")
             ) {
                 reject(409, "Проверьте оплату и текущий этап.");
+            }
+            if ($action === "ready") {
+                settleParts(
+                    $id,
+                    $o["status"] === "paid" ||
+                        ($in["consume"] ?? false) === true,
+                );
             }
             if ($action === "sent") {
                 $data["track"] = field($in, "track", 120);

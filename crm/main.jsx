@@ -1,6 +1,9 @@
 import React, { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  Warehouse,
+  Wallet,
+  Clapperboard,
   LayoutDashboard,
   ShoppingBag,
   UsersRound,
@@ -38,11 +41,16 @@ import Drawer from "./Drawer";
 import logo from "../public/media/dogi.svg";
 import photo from "../public/media/moment-0.webp";
 import "./style.css";
+import { Stock, Finance, Tabs } from "./Operations";
+import { Studio, Reviews, Connections } from "./Studio";
 
 const pages = {
   home: ["Обзор", LayoutDashboard],
   orders: ["Заказы", ShoppingBag],
   people: ["Клиенты", UsersRound],
+  stock: ["Склад", Warehouse],
+  finance: ["Финансы", Wallet],
+  studio: ["Контент", Clapperboard],
   settings: ["Настройки", Settings2],
 };
 function SignIn({ me, send, busy, error, exit }) {
@@ -128,9 +136,13 @@ function Directory({ type, initialFilter }) {
       }
     : isLead
       ? leads
-      : { pets: "С питомцами", repeat: "Повторные покупатели" };
+      : {
+          follow: "Связаться",
+          pets: "С питомцами",
+          repeat: "Повторные покупатели",
+        };
   const shown = list.filter((row) => {
-    const c = customers[row.customer] || row;
+    const c = customers[row.customer ?? row.id] || row;
     if (filter) {
       if (filter === "waiting") {
         if (row.payment !== "pending") return false;
@@ -149,6 +161,8 @@ function Directory({ type, initialFilter }) {
           return false;
       } else if (filter === "due") {
         if (row.stage !== "ready") return false;
+      } else if (filter === "follow") {
+        if (!c.reminder || c.reminder > day()) return false;
       } else if (filter === "repeat") {
         if (c.sales < 2) return false;
       } else if (filter === "pets") {
@@ -273,6 +287,7 @@ function Settings() {
             </button>
           </div>
         </form>
+        {owner && <Connections />}
         {owner && (
           <form
             className="panel stack"
@@ -486,7 +501,14 @@ function App() {
   if (!data || data.me.change)
     return <SignIn me={data?.me} {...{ send, busy, error, exit }} />;
   const { type, filter } = view;
-  const tab = type === "leads" ? "orders" : type;
+  const tab =
+    type === "leads" ? "orders" : type === "reviews" ? "people" : type;
+  const visible = Object.entries(pages).filter(
+    ([id]) =>
+      (id !== "finance" || data.me.finance) &&
+      (id !== "studio" || data.me.role === "owner"),
+  );
+  const visibleType = visible.some(([id]) => id === tab) ? type : "home";
   const customers = Object.fromEntries(
     data.clients.map((c) => [c.id, { ...c, sales: 0 }]),
   );
@@ -499,6 +521,8 @@ function App() {
       value={{
         data,
         customers,
+        request,
+        refresh,
         send,
         busy,
         error,
@@ -515,10 +539,11 @@ function App() {
         <aside>
           <img className="brand" src={logo} alt="dogi" />
           <small className="navTitle">Управление</small>
-          <nav>
-            {Object.entries(pages).map(([id, [title, Icon]]) => (
+          <nav style={{ "--count": visible.length }}>
+            {visible.map(([id, [title, Icon]]) => (
               <button
                 key={id}
+                aria-label={title}
                 aria-current={tab === id ? "page" : undefined}
                 onClick={() => go(id)}
               >
@@ -558,30 +583,49 @@ function App() {
           </div>
           <div className="bar heading">
             <h1>{pages[tab][0]}</h1>
-            {tab !== "settings" && (
+            {["home", "orders", "people"].includes(tab) && (
               <button
                 className="solid"
                 onClick={() =>
                   open(
-                    type === "people"
-                      ? "client"
-                      : type === "leads"
-                        ? "lead"
-                        : "order",
+                    type === "reviews"
+                      ? "review"
+                      : type === "people"
+                        ? "client"
+                        : type === "leads"
+                          ? "lead"
+                          : "order",
                   )
                 }
               >
                 <Plus />
-                {type === "people"
-                  ? "Клиент"
-                  : type === "leads"
-                    ? "Заявка"
-                    : "Новый заказ"}
+                {type === "reviews"
+                  ? "Отзыв"
+                  : type === "people"
+                    ? "Клиент"
+                    : type === "leads"
+                      ? "Заявка"
+                      : "Новый заказ"}
               </button>
             )}
           </div>
           {error && !panel && <p role="alert">{error}</p>}
-          {type === "home" ? (
+          {tab === "people" && (
+            <Tabs
+              items={{ people: "Клиенты", reviews: "Отзывы" }}
+              value={type}
+              change={go}
+            />
+          )}
+          {type === "reviews" ? (
+            <Reviews />
+          ) : type === "stock" ? (
+            <Stock key={filter} filter={filter} />
+          ) : visibleType === "studio" ? (
+            <Studio key={filter} filter={filter} />
+          ) : visibleType === "finance" ? (
+            <Finance />
+          ) : visibleType === "home" ? (
             <Dashboard />
           ) : type === "settings" ? (
             <Settings />

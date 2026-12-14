@@ -1,3 +1,5 @@
+import { operationTitles, OperationForm } from "./Operations";
+import { studioTitles, StudioForm } from "./Studio";
 import React, { useState, useEffect, useRef } from "react";
 import { X, Plus, ChevronRight, Repeat2, PawPrint, Check } from "lucide-react";
 import {
@@ -135,8 +137,8 @@ function Form({
           fail("");
           const payload = await build(Object.fromEntries(f));
           await send(route, { ...payload, key }, after);
-        } catch {
-          fail("Проверьте данные и формат фотографии.");
+        } catch (e) {
+          fail(e?.message || "Проверьте данные и формат фотографии.");
         }
       }}
     >
@@ -203,6 +205,54 @@ function Lead({ record: r }) {
         </button>
       )}
     </>
+  );
+}
+function PickupFinder() {
+  const { request, data } = useApp();
+  const [points, set] = useState([]),
+    [message, report] = useState("");
+  async function find(e) {
+    const city = e.currentTarget.form.elements.cdekCity.value;
+    report("Поиск…");
+    set([]);
+    try {
+      const result = await request(
+        "providerTest",
+        { service: "cdek", city },
+        data.me.csrf,
+      );
+      set(result.points);
+      report(result.points.length ? "Выберите пункт" : result.text);
+    } catch (e) {
+      report(e.message);
+    }
+  }
+  return (
+    <details>
+      <summary>Найти тестовый ПВЗ СДЭК</summary>
+      <Field label="Код города СДЭК" name="cdekCity" inputMode="numeric" />
+      <button className="outline" type="button" onClick={find}>
+        Найти пункты
+      </button>
+      <p>{message}</p>
+      {points.map((s) => (
+        <button
+          type="button"
+          key={s}
+          className="lineRow"
+          onClick={(e) => {
+            e.currentTarget.form.elements.pickup.value = ("СДЭК · " + s).slice(
+              0,
+              160,
+            );
+            set([]);
+            report("Пункт выбран");
+          }}
+        >
+          {s}
+        </button>
+      ))}
+    </details>
   );
 }
 function Order({ record: r }) {
@@ -296,6 +346,7 @@ function Order({ record: r }) {
         max={Math.max(0, total - 1)}
         onChange={(e) => reduce(+e.target.value)}
       />
+      {data.connections?.includes("cdek") && <PickupFinder />}
       <Fields
         key={"address" + cid}
         names="city pickup due"
@@ -326,6 +377,7 @@ function Profile({ record: r }) {
     <>
       <div>
         <h2>{c.name}</h2>
+        {c.reminder && <p>Связаться · {c.reminder}</p>}
         {["phone", "email", "instagram", "telegram", "city", "note"].map(
           (k) =>
             c[k] && (
@@ -401,6 +453,46 @@ function Profile({ record: r }) {
     </>
   );
 }
+function BankDemo({ id }) {
+  const { data, request, refresh } = useApp();
+  const [demo, set] = useState({}),
+    [busy, wait] = useState(false);
+  async function check() {
+    wait(true);
+    try {
+      const res = await request(
+        "providerTest",
+        { service: "bank", id, payment: demo.payment },
+        data.me.csrf,
+      );
+      if (res.confirmed) await refresh();
+      else set({ ...demo, ...res });
+    } catch (e) {
+      set({ ...demo, text: e.message });
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <details>
+      <summary>Т-Банк · DEMO</summary>
+      <p>Только тестовые карты. В банк передаются номер и сумма заказа.</p>
+      {demo.url && (
+        <a className="link" rel="noreferrer" href={demo.url} target="_blank">
+          Открыть тестовую форму ↗
+        </a>
+      )}
+      <button className="outline" disabled={busy} onClick={check}>
+        {busy
+          ? "Запрос…"
+          : demo.payment
+            ? "Проверить оплату"
+            : "Создать тестовый платёж"}
+      </button>
+      <p>{demo.text}</p>
+    </details>
+  );
+}
 function Detail({ record: r }) {
   const { data, send, open, busy, customers } = useApp();
   const o = data.orders.find((x) => x.id === r.id),
@@ -408,6 +500,7 @@ function Detail({ record: r }) {
   const [track, change] = useState(o.track || "");
   useEffect(() => change(o.track || ""), [o.track]);
   const [confirm, set] = useState(false);
+  const [consume, choose] = useState(false);
   const next = {
     new: ["confirmed", "Подтвердить заказ"],
     confirmed: ["packing", "Начать сборку"],
@@ -417,7 +510,9 @@ function Detail({ record: r }) {
   }[o.stage];
   const base = { id: o.id, revision: o.revision };
   const advance = (action) =>
-    send("fulfillment", { ...base, action, track }, () => open("detail", o));
+    send("fulfillment", { ...base, action, track, consume }, () =>
+      open("detail", o),
+    );
   const canPay = o.test && o.payment === "pending" && o.stage !== "cancelled";
   return (
     <>
@@ -469,6 +564,36 @@ function Detail({ record: r }) {
             </div>
           );
         })}
+        {o.parts.map((l) => (
+          <div key={l.sku + "-" + l.batch} className="lineRow">
+            <span className="grow">
+              {l.name}
+              <small>
+                {l.sku} · партия {l.label || l.batch}{" "}
+                {l.expires ? "до " + l.expires : ""} ·{" "}
+                {
+                  { held: "резерв", used: "списано", returned: "возвращено" }[
+                    l.status
+                  ]
+                }
+              </small>
+            </span>
+            <b>
+              {l.qty} {l.unit}
+            </b>
+          </div>
+        ))}
+        {data.me.finance && (
+          <p>
+            {o.cost == null
+              ? "Нет данных о себестоимости"
+              : "Себестоимость · " +
+                rub(o.cost) +
+                " · " +
+                (o.test ? "расчётная маржа " : "валовая прибыль ") +
+                rub(o.total - o.cost)}
+          </p>
+        )}
         {o.discount > 0 && <p>Скидка · {rub(o.discount)}</p>}
       </div>
       <div>
@@ -495,6 +620,23 @@ function Detail({ record: r }) {
           onChange={(e) => change(e.target.value)}
         />
       )}
+      {o.stage === "packing" && o.test && o.parts.length > 0 && (
+        <>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={consume}
+              onChange={(e) => choose(e.target.checked)}
+            />
+            Списать реально использованные компоненты
+          </label>
+          <p>
+            Без отметки тестовая сборка освободит резерв. После списания отмена
+            заказа не вернёт материалы.
+          </p>
+        </>
+      )}
+      {canPay && data.connections?.includes("bank") && <BankDemo id={o.id} />}
       {canPay && (
         <button
           className="outline"
@@ -577,6 +719,8 @@ export default function Drawer({ kind, record: r }) {
     return () => d.close();
   }, []);
   const title = {
+    ...studioTitles,
+    ...operationTitles,
     order: "Новый заказ",
     client: r.id ? "Изменить клиента" : "Новый клиент",
     lead: r.id ? "Заявка " + short(r.id) : "Новая заявка",
@@ -604,6 +748,10 @@ export default function Drawer({ kind, record: r }) {
         </button>
       </div>
       <div className="stack drawer">
+        {operationTitles[kind] && (
+          <OperationForm kind={kind} r={r} Form={Form} />
+        )}
+        {studioTitles[kind] && <StudioForm kind={kind} r={r} Form={Form} />}
         {kind === "order" && <Order record={r} />}
         {kind === "lead" && <Lead record={r} />}
         {kind === "client" && (
@@ -617,6 +765,13 @@ export default function Drawer({ kind, record: r }) {
             }
           >
             <ContactFields record={r} />
+            <Field
+              label="Напомнить о повторном заказе"
+              type="date"
+              name="reminder"
+              defaultValue={r.reminder}
+            />
+            <p>Напоминание появится в обзоре. Для отключения очистите дату.</p>
             <Fields names="note" record={r} />
           </Form>
         )}
