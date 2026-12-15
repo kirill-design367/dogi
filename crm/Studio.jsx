@@ -1,4 +1,5 @@
-import { Pulse } from "./Insights";
+import { reportDates, shiftDay } from "./funnel";
+import { Pulse, ContentPeriod } from "./Insights";
 import React, { useState } from "react";
 import {
   ArrowLeft,
@@ -223,11 +224,11 @@ function Calendar() {
     </section>
   );
 }
-function Analytics() {
+function Analytics({ dates }) {
   const { data, open } = useApp();
   const [key, select] = useState("views");
   const rows = data.posts
-    .filter((x) => x.stats[key] != null)
+    .filter((x) => dates.includes(x.date) && x.stats[key] != null)
     .sort((a, b) => b.stats[key] - a.stats[key]);
   const series = rows
     .filter((x) => x.date)
@@ -254,8 +255,8 @@ function Analytics() {
       <section className="panel">
         <h2>По дате публикации</h2>
         <p>
-          Последние внесённые показатели каждого материала. Пропуски не
-          считаются нулями.
+          Публикации, вышедшие за выбранный период. У каждой показан последний
+          сохранённый результат за всё время.
         </p>
         {series.length > 0 && (
           <div className="spark">
@@ -308,6 +309,9 @@ export function Studio({ filter }) {
   const { data, open } = useApp();
   const [tab, set] = useState(filter || "ideas"),
     [q, query] = useState("");
+  const [period, change] = useState("7");
+  const [range, setRange] = useState(() => [shiftDay(day(), -6), day()]);
+  const dates = reportDates(day(), period, range);
   const ideas = data.posts.filter((x) => x.stage === "idea");
   return (
     <div className="stack">
@@ -327,7 +331,14 @@ export function Studio({ filter }) {
           {tab === "library" ? "Материал" : "Идея"}
         </Add>
       </div>
-      {(tab === "ideas" || tab === "stats") && <Pulse />}
+      {(tab === "ideas" || tab === "stats") && (
+        <>
+          <ContentPeriod {...{ period, change, range, setRange, dates }} />
+          {dates.length > 0 && (
+            <Pulse key={dates[0] + dates.at(-1)} dates={dates} />
+          )}
+        </>
+      )}
       {tab === "ideas" && (
         <>
           <div className="bar">
@@ -357,7 +368,7 @@ export function Studio({ filter }) {
       )}
       {tab === "calendar" && <Calendar />}
       {tab === "board" && <Board />}
-      {tab === "stats" && <Analytics />}
+      {tab === "stats" && dates.length > 0 && <Analytics dates={dates} />}
       {tab === "library" && (
         <>
           <input

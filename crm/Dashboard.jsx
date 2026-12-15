@@ -1,3 +1,4 @@
+import { periodPurchases } from "./customers";
 import { Insights } from "./Insights";
 import { warehouseAlerts } from "./Operations";
 import { totals, quantity } from "./accounting";
@@ -203,9 +204,7 @@ function Attention() {
   items.push([
     MessageCircle,
     "Связаться с клиентами",
-    Object.values(customers).filter(
-      (c) => c.dueAgain || (c.reminder && c.reminder <= day()),
-    ).length,
+    Object.values(customers).filter((c) => c.follow).length,
     "people",
     "follow",
   ]);
@@ -320,10 +319,10 @@ export default function Dashboard() {
       .filter((o) => paid(o) && day(o.date) < start)
       .map((o) => o.customer),
   );
-  const buyers = [...new Set(sales.map((o) => o.customer))],
-    repeat = buyers.filter(
-      (id) => seen.has(id) || sales.filter((o) => o.customer === id).length > 1,
-    ).length;
+  const { newBuyers, returning, repeatOrders, repeatRevenue } = periodPurchases(
+    sales,
+    seen,
+  );
   const channels = Object.entries(sources)
     .map(([id, label]) => {
       const visits = (data.visits || [])
@@ -420,10 +419,16 @@ export default function Dashboard() {
                 Оплаты <b>{sales.length}</b>
               </span>
               <span>
-                Новые покупатели <b>{buyers.length - repeat}</b>
+                Новые покупатели <b>{newBuyers}</b>
               </span>
               <span>
-                Повторные <b>{repeat}</b>
+                Покупали повторно <b>{returning}</b>
+              </span>
+              <span>
+                Повторных заказов <b>{repeatOrders}</b>
+              </span>
+              <span>
+                Выручка с повторов <b>{rub(repeatRevenue)}</b>
               </span>
             </div>
           )}

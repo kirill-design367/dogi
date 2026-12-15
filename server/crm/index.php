@@ -107,7 +107,17 @@ try {
             exit();
         } elseif ($write) {
             limitRequests("crmWrite", 240);
-            if ($route === "socialSync") {
+            if ($route === "socialRange") {
+                require_once __DIR__ . "/social.php";
+                limitRequests("provider", 20);
+                $from = requiredDate($body, "from");
+                $to = requiredDate($body, "to");
+                if ($to > todayMsk() || $from > $to || strtotime($to)-strtotime($from) > 365*86400) {
+                    reject(422, "Выберите до 366 дней без будущих дат.");
+                }
+                [$metrics, $issue] = fetchSocial(connection("chatplace_api")["secret"], $from, $to);
+                $out = compact("metrics", "issue");
+            } elseif ($route === "socialSync") {
                 // Fallback when REG.RU has not yet run the scheduled job.
                 require_once __DIR__ . "/social.php";
                 syncSocial(true);

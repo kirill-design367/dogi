@@ -40,12 +40,16 @@ function instagramBot(array $data): string
     return $bots[0];
 }
 
-// Only supply declared parameters. A lifetime total is never treated as today's value.
-function socialArguments(array $schema, string $date, callable $bot): array
+// Return the actual scope of the request. A rolling counter is not a calendar day.
+function socialArguments(array $schema, string $date, callable $bot, ?string $until = null): array
 {
+    $endDate = $until ?? $date;
+    $days = 1 + (int)((strtotime($endDate) - strtotime($date))/86400);
     $args = [];
-    $daily = false;
-    foreach ($schema["properties"] ?? [] as $key => $spec) {
+    $from = $to = false;
+    $rolling = null;
+    $props = $schema["properties"] ?? [];
+    foreach ($props as $key => $spec) {
         $k = socialName($key);
         $required = in_array($key, $schema["required"] ?? [], true);
         if ($k === "botid") {
@@ -53,31 +57,85 @@ function socialArguments(array $schema, string $date, callable $bot): array
             $args[$key] = in_array($spec["type"] ?? "", ["integer", "number"], true) && ctype_digit($id) ? (int)$id : $id;
         } elseif (in_array($k, ["date","datefrom","fromdate","startdate","from","start","starttime","since","dateto","todate","enddate","to","end","endtime","until"], true)) {
             $end = in_array($k, ["dateto","todate","enddate","to","end","endtime","until"], true);
-            $iso = $date . ($end ? "T23:59:59" : "T00:00:00") . "+03:00";
+            $value = $end ? $endDate : $date;
+            $iso = $value . ($end ? "T23:59:59" : "T00:00:00") . "+03:00";
             $args[$key] = match ($spec["type"] ?? "string") {
                 "integer", "number" => strtotime($iso),
-                default => ($spec["format"] ?? "") === "date-time" ? $iso : $date,
+                default => ($spec["format"] ?? "") === "date-time" ? $iso : $value,
             };
-            if (!$end) $daily = true;
-        } elseif (in_array($k, ["period","range","timerange","daterange"], true) && in_array("today", $spec["enum"] ?? [], true)) {
-            $args[$key] = "today";
-            $daily = true;
-        } elseif ($k === "days" && ($spec["minimum"] ?? 1) <= 1 && !isset($spec["enum"])) {
-            $args[$key] = 1;
+            if ($end) $to = true;
+            else $from = true;
+            if ($k === "date" && $days === 1) $to = true;
+        } elseif (in_array($k, ["period","range","timerange","daterange"], true)) {
+            $today = todayMsk();
+            $preset = $date === $today ? "today" : "yesterday";
+            if ($days === 1 && ($date === $today || $date === gmdate("Y-m-d", strtotime($today)-86400))
+                && in_array($preset, $spec["enum"] ?? [], true)) {
+                $args[$key] = $preset;
+                $from = $to = true;
+            } elseif ($endDate === $today) {
+                foreach ([$days."d", "last_".$days."_days", $days."_days"] as $preset) {
+                    if (in_array($preset, $spec["enum"] ?? [], true)) {
+                        $args[$key] = $preset;
+                        $rolling = $days;
+                        break;
+                    }
+                }
+            }
+        } elseif ($k === "days" && $endDate === todayMsk() &&
+            ($spec["minimum"] ?? 1) <= $days && ($spec["maximum"] ?? 366) >= $days &&
+            (!isset($spec["enum"]) || in_array($days, $spec["enum"],true))) {
+            $args[$key] = $days;
+            $rolling = $days;
         } elseif ($k === "timezone" && !isset($spec["enum"])) {
             $args[$key] = "Europe/Moscow";
         } elseif (in_array($k, ["limit","pagesize"], true)) {
             $args[$key] = min(100, $spec["maximum"] ?? 100);
-        } elseif ($required && isset($spec["default"])) {
-            $args[$key] = $spec["default"];
-        } elseif ($required && count($spec["enum"] ?? []) === 1) {
-            $args[$key] = $spec["enum"][0];
+        }
+        if ($required && !isset($args[$key])) {
+            if (isset($spec["default"])) $args[$key] = $spec["default"];
+            elseif (count($spec["enum"] ?? []) === 1) $args[$key] = $spec["enum"][0];
         }
     }
     foreach ($schema["required"] ?? [] as $k) {
         if (!isset($args[$k])) throw new UnexpectedValueException("parameter");
     }
-    return [$args, $daily];
+    $calendar = $from && ($to || ($until === null && $date === todayMsk()));
+    if ($until !== null && !$calendar && !$rolling) throw new UnexpectedValueException("range");
+    return [$args, $calendar && $days === 1, $calendar ? ["from"=>$date,"to"=>$endDate] : ($rolling ? ["rolling"=>$rolling] : [])];
+}
+
+// Only copy validated dates from response metadata, never dates of individual posts.
+function socialWindow(array $payload, array $fallback): array
+{
+    $scopes = [$payload, $payload["meta"] ?? [], $payload["data"] ?? []];
+    $label = null;
+    foreach ($scopes as $meta) {
+        if (!is_array($meta)) continue;
+        foreach (["period", "date_range", "dateRange", "range"] as $key) {
+            $period = $meta[$key] ?? null;
+            if (is_array($period)) $scopes[] = $period;
+            if (!is_string($period)) continue;
+            $name = socialName($period);
+            if (in_array($name, ["lifetime","alltime"], true)) $label = ["lifetime"=>true];
+            if (preg_match('/^(?:last)?([1-9][0-9]{0,2})(?:d|days?)$/D', $name, $m)) {
+                $label = ["rolling"=>(int)$m[1]];
+            }
+        }
+    }
+    foreach ($scopes as $scope) {
+        if (!is_array($scope)) continue;
+        $keys = [];
+        foreach ($scope as $key => $v) {
+            if (is_string($v) && preg_match('/^\d{4}-\d\d-\d\d$/D',$v) && gmdate("Y-m-d",strtotime($v) ?: 0)===$v) {
+                $keys[socialName((string)$key)] = $v;
+            }
+        }
+        $a = $keys["from"] ?? $keys["datefrom"] ?? $keys["startdate"] ?? $keys["start"] ?? $keys["fromdate"] ?? null;
+        $b = $keys["to"] ?? $keys["dateto"] ?? $keys["enddate"] ?? $keys["end"] ?? $keys["todate"] ?? null;
+        if ($a && $b && $a <= $b) return ["from"=>$a,"to"=>$b];
+    }
+    return $label ?? $fallback;
 }
 
 function socialCounters(array $data, bool $automations, int $depth = 0): array
@@ -130,7 +188,7 @@ function socialCounters(array $data, bool $automations, int $depth = 0): array
     return $out;
 }
 
-function fetchSocial(string $key, string $date): array
+function fetchSocial(string $key, string $date, ?string $until = null): array
 {
     $rpc = function (string $method, array $params = []) use ($key) {
         static $id = 0;
@@ -150,11 +208,20 @@ function fetchSocial(string $key, string $date): array
         $metric = $auto ? "starts" : "views";
         if (isset($rows[$metric]) || !isset($tools[$method])) continue;
         try {
-            [$args, $daily] = socialArguments($tools[$method]["inputSchema"] ?? [], $date, $bot);
+            [$args, , $scope] = socialArguments($tools[$method]["inputSchema"] ?? [], $date, $bot, $until);
             $payload = socialPayload($rpc("tools/call", ["name"=>$method,"arguments"=>(object)$args]));
+            $scope = socialWindow($payload, $scope);
+            $daily = ($scope["from"] ?? null) === $date && $scope["to"] === $date;
+            if ($until !== null && (
+                !empty($scope["lifetime"]) ||
+                (isset($scope["rolling"]) && ($until !== todayMsk() || $scope["rolling"] !== 1 + (int)((strtotime($until)-strtotime($date))/86400))) ||
+                (isset($scope["from"]) && ($scope["from"] !== $date || $scope["to"] !== $until))
+            )) {
+                throw new UnexpectedValueException("range");
+            }
             $values = socialCounters($payload,$auto);
             foreach ($values as $k=>$v) {
-                $rows[$k] = ["value"=>$v, "daily"=>$daily, "at"=>gmdate("Y-m-d H:i:s")];
+                $rows[$k] = $scope + ["value"=>$v, "daily"=>$daily, "at"=>gmdate("Y-m-d H:i:s")];
             }
             if (!isset($rows[$metric])) $errors[$metric] = "format";
         } catch (UnexpectedValueException $e) {
@@ -168,6 +235,7 @@ function fetchSocial(string $key, string $date): array
         if (isset($rows[$k])) continue;
         $issues[] = $label . " — " . match ($errors[$k] ?? "") {
             "bot" => "нужно выбрать аккаунт Instagram",
+            "range" => "API не поддерживает эти даты",
             "parameter" => "нужны дополнительные параметры API",
             "api" => "нет ответа или доступа",
             "format" => "нет распознанных счётчиков",

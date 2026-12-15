@@ -132,10 +132,14 @@ export function PersonRow({ c }) {
         <strong>{c.name}</strong>
         <small>{c.phone || c.email || c.instagram || c.telegram}</small>
         <small>
-          {segments[c.segment]} · покупок {c.sales}
-          {c.dueAgain && " · Пора предложить повтор"}
+          {segments[c.segment]}
+          {c.sales > 0 &&
+            " · " + rub(c.spent) + " · " + c.idle + " дн. с покупки"}
         </small>
-        {c.reminder && <small>Связаться · {c.reminder}</small>}
+        <small className={c.follow || c.activeLead ? "warn" : ""}>
+          {c.action}
+          {c.contactDay && " · " + dateLabel(c.contactDay)}
+        </small>
       </span>
       <span className="end">
         {c.city}

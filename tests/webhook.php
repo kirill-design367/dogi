@@ -160,3 +160,19 @@ function remoteJson(string $url, array $body, string $key): array
 check($issue==="" && $values["views"]["value"]===103 && $values["views"]["daily"]
     && $values["starts"]["value"]===8 && !$values["starts"]["daily"], "Unexpected sync");
 echo "Verified ChatPlace read-only sync with fixture responses.\n";
+
+$dates = ["properties"=>["date_from"=>[], "date_to"=>[]]];
+[$args,$daily,$scope] = socialArguments($dates,"2026-12-01",fn()=>"17","2026-12-07");
+check(!$daily && $args["date_to"] === "2026-12-07" && $scope["from"] === "2026-12-01","Explicit range");
+check(socialWindow(["meta"=>["dateFrom"=>"2026-11-01","dateTo"=>"2026-11-30"]],$scope)["from"]==="2026-11-01", "Provider interval takes precedence");
+check(socialWindow(["views"=>138000],[])===[], "Do not infer dates from counts");
+try {
+    socialArguments([],"2026-12-01",fn()=>"17","2026-12-07");
+    throw new RuntimeException("Unexpected undated result");
+} catch (UnexpectedValueException $e) {
+    check($e->getMessage()==="range", "Unsupported period");
+}
+
+check(socialWindow(["meta"=>["period"=>"last_30_days"]],$scope) === ["rolling"=>30], "Rolling window");
+check(socialWindow(["period"=>"lifetime"],$scope) === ["lifetime"=>true], "Lifetime counter");
+check(socialArguments(["properties"=>["days"=>["type"=>"integer"]]], todayMsk(), fn()=>"17")[2]===["rolling"=>1], "Last 24 hours are not a calendar day");

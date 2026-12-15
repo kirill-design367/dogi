@@ -66,6 +66,8 @@ try {
   await d.getByText("Получен", { exact: true }).waitFor();
   await action("Закрыть");
   await nav("Клиенты");
+  await page.locator(".groupTiles").getByText("Без покупок").click();
+  await row.getByText(/Без покупок/).waitFor();
   await row.click();
   await action("Добавить");
   await field("pet", "Тест");
@@ -135,6 +137,14 @@ try {
   await save();
   await page.getByText(batchName, { exact: true }).first().waitFor();
   await nav("Контент");
+  await click("Вчера");
+  await click("Свои даты");
+  await page.getByLabel("Начало периода").fill("2025-01-10");
+  await page.getByLabel("Конец периода").fill("2025-01-09");
+  await page.getByText(/Выберите от 1 до 366/).waitFor();
+  await page.getByLabel("Конец периода").fill("2025-01-12");
+  await page.locator(".contentPeriod").getByText(/МСК/).waitFor();
+  await click("30 дней");
   await page.locator(".pulseTiles").getByText("Запуски автоматизаций").click();
   assert(
     await page.evaluate(

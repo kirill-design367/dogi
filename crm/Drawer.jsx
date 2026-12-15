@@ -381,13 +381,23 @@ function Profile({ record: r }) {
         <h2>{c.name}</h2>
         <p>
           {segments[c.segment]}
-          {c.nextSale &&
-            " · " +
-              (c.dueAgain
-                ? "Пора предложить повтор"
-                : "Предложить повтор " + c.nextSale)}
+          {c.sales > 0 && " · " + c.idle + " дн. с последней покупки"}
         </p>
-        {c.reminder && <p>Связаться · {c.reminder}</p>}
+        <div className="contactPlan">
+          <strong>
+            {c.action}
+            {c.contactDay && " · " + c.contactDay}
+          </strong>
+          {c.activeLead ? (
+            <button className="link" onClick={() => open("lead", c.activeLead)}>
+              Открыть заявку
+            </button>
+          ) : (
+            <button className="link" onClick={() => open("client", c)}>
+              {c.contactDay ? "Изменить дату" : "Назначить дату"}
+            </button>
+          )}
+        </div>
         {["phone", "email", "instagram", "telegram", "city", "note"].map(
           (k) =>
             c[k] && (
@@ -824,7 +834,10 @@ export default function Drawer({ kind, record: r }) {
               name="reminder"
               defaultValue={r.reminder}
             />
-            <p>Напоминание появится в обзоре. Для отключения очистите дату.</p>
+            <p>
+              Напоминание появится в обзоре. Если дата не указана, CRM предложит
+              повторный контакт через 30 дней после покупки.
+            </p>
             <Fields names="note" record={r} />
           </Form>
         )}

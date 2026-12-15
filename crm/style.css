@@ -1528,3 +1528,119 @@ label.check {
     display: none;
   }
 }
+
+.contentPeriod,
+.retention {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.contentPeriod .period label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.contentPeriod .period input {
+  max-width: 100%;
+}
+.scopeLabel {
+  display: block;
+  font-size: 15px;
+  line-height: 1.35;
+  margin-bottom: 5px;
+}
+.groupTiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.groupTiles button {
+  padding: 16px;
+  display: grid;
+  gap: 8px;
+  justify-content: stretch;
+  text-align: left;
+  background: #f6f5f1;
+  border-radius: 16px;
+  min-width: 0;
+}
+.groupTiles strong {
+  font-size: 32px;
+  line-height: 1;
+  letter-spacing: -0.045em;
+}
+.groupTiles button[aria-pressed="true"] {
+  background: #22221e;
+  color: #fff;
+}
+.groupTiles button[aria-pressed="true"] small {
+  color: var(--beige);
+}
+.groupTiles button:hover {
+  box-shadow: inset 0 0 0 1px #b5a289;
+}
+.retention + .tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, auto);
+}
+.retention + .tools select {
+  max-width: 100%;
+  width: 100%;
+  min-width: 0;
+}
+.contactPlan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  background: var(--beige);
+  border-radius: 15px;
+  padding: 15px;
+  margin: 16px 0 5px;
+}
+@media (max-width: 980px) {
+  .groupTiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .groupTiles button {
+    padding: 12px;
+  }
+  .groupTiles span {
+    font-size: 13px;
+  }
+  .retention + .tools {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .retention + .tools .search {
+    grid-column: 1/-1;
+    max-width: none;
+  }
+  .retention + .tools select {
+    font-size: 14px;
+    padding: 8px;
+  }
+  .contentPeriod .period {
+    width: 100%;
+    gap: 10px;
+  }
+  .contentPeriod .period label {
+    flex: 1;
+    display: grid;
+    gap: 4px;
+  }
+  .contentPeriod .period input {
+    width: 100%;
+    padding: 6px;
+  }
+}
+.retention summary {
+  cursor: pointer;
+  font-weight: 500;
+}
+.retention details .bar {
+  padding-top: 12px;
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+}

@@ -41,7 +41,8 @@ import Drawer from "./Drawer";
 import logo from "../public/media/dogi.svg";
 import photo from "../public/media/moment-0.webp";
 import "./style.css";
-import { segmentCustomers, segments } from "./customers";
+import { CustomerGroups } from "./Retention";
+import { segmentCustomers, segments, groups, inGroup } from "./customers";
 import { Stock, Finance } from "./Operations";
 import { Studio, Reviews, Connections } from "./Studio";
 
@@ -124,6 +125,7 @@ function Directory({ type, initialFilter }) {
   const { data, customers, open, go } = useApp();
   const [q, search] = useState(""),
     [filter, setFilter] = useState(initialFilter || "");
+  const [sorting, sort] = useState("recent");
   const isOrder = type === "orders",
     isLead = type === "leads";
   const list = isOrder ? data.orders : isLead ? data.leads : data.clients;
@@ -137,16 +139,13 @@ function Directory({ type, initialFilter }) {
       }
     : isLead
       ? leads
-      : {
-          follow: "Связаться",
-          pets: "С питомцами",
-          ...segments,
-          dueAgain: "Пора предложить повтор",
-        };
+      : { ...groups, ...segments };
   const shown = list.filter((row) => {
     const c = customers[row.customer ?? row.id] || row;
     if (filter) {
-      if (filter === "waiting") {
+      if (type === "people") {
+        if (!inGroup(c, filter)) return false;
+      } else if (filter === "waiting") {
         if (row.payment !== "pending") return false;
       } else if (filter === "process") {
         if (
@@ -163,14 +162,6 @@ function Directory({ type, initialFilter }) {
           return false;
       } else if (filter === "due") {
         if (row.stage !== "ready") return false;
-      } else if (filter === "follow") {
-        if (!c.dueAgain && (!c.reminder || c.reminder > day())) return false;
-      } else if (filter === "dueAgain") {
-        if (!c.dueAgain) return false;
-      } else if (Object.hasOwn(segments, filter) && type === "people") {
-        if (c.segment !== filter) return false;
-      } else if (filter === "pets") {
-        if (!c.pets.length) return false;
       } else if (row.stage !== filter) return false;
     }
     return [
@@ -192,8 +183,28 @@ function Directory({ type, initialFilter }) {
       .toLowerCase()
       .includes(q.trim().toLowerCase());
   });
+  if (type === "people" && sorting !== "recent") {
+    shown.sort((a, b) =>
+      sorting === "spent"
+        ? customers[b.id].spent - customers[a.id].spent
+        : (customers[a.id].contactDay || "9999").localeCompare(
+            customers[b.id].contactDay || "9999",
+          ),
+    );
+  }
   return (
     <>
+      {type === "people" && (
+        <CustomerGroups
+          clients={Object.values(customers)}
+          filter={filter}
+          onSelect={(id) => {
+            search("");
+            setFilter(id);
+            sort(id === "secondDue" ? "contact" : "recent");
+          }}
+        />
+      )}
       {type !== "people" && (
         <div className="tabs">
           <button className={isOrder ? "on" : ""} onClick={() => go("orders")}>
@@ -214,6 +225,18 @@ function Directory({ type, initialFilter }) {
             aria-label="Поиск"
           />
         </label>
+        {type === "people" && (
+          <select
+            className="sortClients"
+            aria-label="Сортировка клиентов"
+            value={sorting}
+            onChange={(e) => sort(e.target.value)}
+          >
+            <option value="recent">Сначала новые</option>
+            <option value="spent">По сумме покупок</option>
+            <option value="contact">По дате контакта</option>
+          </select>
+        )}
         <select
           aria-label="Фильтр"
           value={filter}
@@ -525,7 +548,12 @@ function App() {
       : view.type;
   const filter = type === view.type ? view.filter : "";
   const tab = type === "leads" ? "orders" : type;
-  const customers = segmentCustomers(data.clients, data.orders, day());
+  const customers = segmentCustomers(
+    data.clients,
+    data.orders,
+    day(),
+    data.leads,
+  );
   const newLead = data.leads.filter((x) => x.stage === "new").length;
   return (
     <Context.Provider

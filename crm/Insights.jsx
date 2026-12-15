@@ -1,7 +1,12 @@
 import React, { useState } from "react";
 import { ArrowDownRight, Activity, MousePointerClick } from "lucide-react";
 import { day, stamp, useApp, dateLabel, num, sources, paid } from "./common";
-import { summarizeFunnel, socialPeriod } from "./funnel";
+import {
+  summarizeFunnel,
+  socialPeriod,
+  metricSummary,
+  shiftDay,
+} from "./funnel";
 
 const metrics = {
   views: "Просмотры",
@@ -16,21 +21,144 @@ const percent = (a, b) =>
   b ? (a > 0 && a / b < 0.0001 ? "<0,01" : num((100 * a) / b)) + "%" : "—";
 const ig = (source) => ["bio", "instagram", "dm"].includes(source);
 
-export function Pulse() {
-  const { data } = useApp();
-  const snapshot = data.social[0];
-  const [metric, select] = useState("views");
-  const item = snapshot?.metrics[metric];
-  const stampAt = item?.at || snapshot?.at;
-  const stale =
-    !stampAt ||
-    Date.now() - Date.parse(stampAt.replace(" ", "T") + "Z") > 660000;
-  const inbox = data.leads.filter(
-    (l) => ig(l.source) && day(l.date) === day(),
-  ).length;
-  const dates = Array.from({ length: 7 }, (_, i) =>
-    new Date(Date.parse(day()) - (6 - i) * 86400000).toISOString().slice(0, 10),
+const options = {
+  1: "Сегодня",
+  yesterday: "Вчера",
+  7: "7 дней",
+  30: "30 дней",
+  month: "Этот месяц",
+  custom: "Свои даты",
+};
+function windowLabel(start, end) {
+  const fmt = (d) =>
+    new Date(d + "T12:00Z").toLocaleDateString("ru-RU", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+  return start === end ? fmt(start) : fmt(start) + " — " + fmt(end);
+}
+function scopeText(v, dates) {
+  if (!v) return "Нет данных";
+  if (v.kind === "snapshot") {
+    if (v.from && v.to) return windowLabel(v.from, v.to);
+    if (v.lifetime) return "За всё время по данным ChatPlace";
+    if (v.rolling) return "Последние " + v.rolling + " сут. по данным API";
+    return "ChatPlace не указал период";
+  }
+  if (v.kind === "range") return "За выбранный период";
+  const coverage =
+    v.days === dates.length
+      ? "За выбранный период"
+      : "Данные за " + v.days + " из " + dates.length + " дн.";
+  return v.kind === "average"
+    ? "Средний за день · " + coverage.toLowerCase()
+    : coverage;
+}
+export function ContentPeriod({ period, change, range, setRange, dates }) {
+  return (
+    <div className="contentPeriod">
+      <div className="bar wrap">
+        <div className="switches">
+          {["1", "yesterday", "7", "30", "month", "custom"].map((id) => (
+            <button
+              type="button"
+              key={id}
+              aria-pressed={period === id}
+              onClick={() => change(id)}
+            >
+              {options[id]}
+            </button>
+          ))}
+        </div>
+        {dates.length > 0 && (
+          <small>{windowLabel(dates[0], dates.at(-1))} · МСК</small>
+        )}
+      </div>
+      {period === "custom" && (
+        <div className="period">
+          {range.map((d, i) => (
+            <label key={i}>
+              {i ? "По" : "С"}{" "}
+              <input
+                aria-label={i ? "Конец периода" : "Начало периода"}
+                type="date"
+                min="2000-01-01"
+                max={day()}
+                value={d}
+                onChange={(e) =>
+                  setRange(range.map((v, j) => (i === j ? e.target.value : v)))
+                }
+              />
+            </label>
+          ))}
+        </div>
+      )}
+      {!dates.length && (
+        <p role="alert">
+          Выберите от 1 до 366 дней по сегодняшнюю дату включительно.
+        </p>
+      )}
+    </div>
   );
+}
+
+export function Pulse({ dates }) {
+  const { data, request } = useApp();
+  const [metric, select] = useState("views");
+  const [response, setRemote] = useState(null);
+  const remote =
+    dates.at(-1) < day() || response?.sync === data.sync?.checked
+      ? response
+      : null;
+  const [loading, wait] = useState(false);
+  const from = dates[0],
+    to = dates.at(-1);
+  const previous = dates.map((d) => shiftDay(d, -dates.length));
+  const values = Object.fromEntries(
+    Object.keys(metrics).map((k) => [
+      k,
+      metricSummary(data.social, dates, k, remote?.metrics?.[k]),
+    ]),
+  );
+  const current = values[metric];
+  const prior = metricSummary(data.social, previous, metric);
+  const compare =
+    to < day() &&
+    current &&
+    current.kind !== "snapshot" &&
+    prior &&
+    prior.kind !== "snapshot" &&
+    prior.days === dates.length &&
+    current.days === dates.length &&
+    prior.kind === current.kind &&
+    prior.value > 0;
+  const gain = compare
+    ? ((current.value - prior.value) / prior.value) * 100
+    : null;
+  const inbox = data.leads.filter(
+    (l) => ig(l.source) && dates.includes(day(l.date)),
+  ).length;
+  const stale =
+    !data.sync?.checked ||
+    Date.now() - Date.parse(data.sync.checked.replace(" ", "T") + "Z") > 660000;
+  const fetchRange = async () => {
+    wait(true);
+    try {
+      setRemote({
+        ...(await request("socialRange", { from, to }, data.me.csrf)),
+        sync: data.sync?.checked,
+      });
+    } catch (e) {
+      setRemote({
+        sync: data.sync?.checked,
+        issue: e.message || "Не удалось получить сводку ChatPlace.",
+      });
+    } finally {
+      wait(false);
+    }
+  };
   return (
     <section className="panel pulse">
       <div className="bar wrap">
@@ -50,23 +178,28 @@ export function Pulse() {
       </div>
       <div className="pulseBody">
         <div>
-          <p>{metrics[metric]}</p>
-          <strong className="bigCounter">{item ? num(item.value) : "—"}</strong>
-          <small>
-            {item
-              ? (item.daily ? dateLabel(snapshot.day) : "Счётчик API") +
-                " · " +
-                stamp(item.at) +
-                " МСК"
-              : "Нет данных API"}
-          </small>
           <p>
-            Заявки из Instagram сегодня · <b>{inbox}</b>
+            {metrics[metric]}
+            {current?.kind === "snapshot" ? " · снимок счётчика" : ""}
+          </p>
+          <strong className="bigCounter">
+            {current ? num(current.value) : "—"}
+          </strong>
+          <b className="scopeLabel">{scopeText(current, dates)}</b>
+          {current?.at && <small>Замер {stamp(current.at)} МСК</small>}
+          {gain != null && (
+            <p>
+              {gain > 0 ? "+" : ""}
+              {num(gain)}% к периоду {windowLabel(previous[0], previous.at(-1))}
+            </p>
+          )}
+          <p>
+            Заявки из Instagram за период · <b>{inbox}</b>
           </p>
         </div>
         <div className="pulseTiles">
           {Object.entries(metrics).map(([key, title]) => {
-            const v = snapshot?.metrics[key];
+            const v = values[key];
             return (
               <button
                 key={key}
@@ -76,24 +209,39 @@ export function Pulse() {
               >
                 <small>{title}</small>
                 <strong>{v ? num(v.value) : "—"}</strong>
-                {v && (
-                  <small>
-                    {v.daily ? dateLabel(snapshot.day) : "Счётчик API"}
-                  </small>
-                )}
+                {v && <small>{scopeText(v, dates)}</small>}
               </button>
             );
           })}
         </div>
       </div>
+      {current?.kind === "snapshot" && (
+        <p>
+          Показан последний замер в выбранные даты. Снимки не складываются и не
+          участвуют в расчёте конверсии.
+        </p>
+      )}
       <DailyChart dates={dates} metric={metric} compact />
-      <small>
-        Обновление каждые 5 минут ·{" "}
-        {data.sync?.issue ||
-          (stale && snapshot
-            ? "Показаны последние полученные данные"
-            : "Прочерк означает отсутствие данных")}
-      </small>
+      <div className="bar wrap">
+        <small>
+          Обновление каждые 5 минут ·{" "}
+          {data.sync?.issue ||
+            (stale && data.social.length
+              ? "Последняя проверка устарела"
+              : "Прочерк означает отсутствие данных")}
+        </small>
+        {data.socialConnected && (
+          <button className="outline" disabled={loading} onClick={fetchRange}>
+            {loading ? "Загрузка…" : "Запросить период в ChatPlace"}
+          </button>
+        )}
+      </div>
+      {remote && (
+        <p role="status">
+          {remote.issue ||
+            "Получен ответ ChatPlace. Период указан рядом с каждым показателем."}
+        </p>
+      )}
     </section>
   );
 }
@@ -125,7 +273,11 @@ function DailyChart({ dates, metric, compact }) {
           {values[index] == null ? "—" : num(values[index])}
         </b>
       </div>
-      <div className="dailyBars" onMouseLeave={() => setFocus(null)}>
+      <div
+        className="dailyBars"
+        style={dates.length > 90 ? { gap: 0 } : undefined}
+        onMouseLeave={() => setFocus(null)}
+      >
         {values.map((n, i) => (
           <button
             key={dates[i]}
