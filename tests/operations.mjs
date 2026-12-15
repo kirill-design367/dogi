@@ -71,6 +71,14 @@ export async function operations({ owner, admin, customer, web }) {
   });
   assert.equal((await media()).status, 404);
   const hook = randomUUID();
+  await save("connection", { service: "chatplace_api", secret: hook }, 422);
+  await save(
+    "connection",
+    { service: "chatplace", secret: "cpk_" + hook },
+    422,
+  );
+  await admin("connection", { service: "chatplace_api", secret: hook }, 403);
+  await owner("providerTest", { service: "chatplace_api" }, 403);
   await save("connection", { service: "chatplace", secret: hook });
   const data = { event_id: randomUUID(), instagram: "dogi_test" };
   await owner("chatplace", data, 403);
@@ -99,13 +107,13 @@ export async function operations({ owner, admin, customer, web }) {
     { service: "bank", secret: randomUUID(), account: "production" },
     422,
   );
-  const material = await save("material", {
+  const ingredient = {
     name: randomUUID(),
     category: "Тест",
     unit: "г",
     minimum: 90,
-  });
-  const id = Number(material.id);
+  };
+  const id = Number((await save("material", ingredient)).id);
   const batch = { id, received: today, cents: 8000, qty: 80 };
   const big = await save("receipt", batch);
   await save("receipt", { ...batch, expires: today, cents: 2000, qty: 40 });
@@ -146,7 +154,12 @@ export async function operations({ owner, admin, customer, web }) {
       409,
     );
     const { id: order } = await save("order", input);
+    await save("material", { ...ingredient, id, unit: "шт" }, 422);
+    await save("material", { ...ingredient, id, unit: "кг" });
     const held = await state();
+    assert.equal(held.materials.find((x) => x.id === id).unit, "кг");
+    assert.equal(held.lots.find((x) => x.id == big.id).reserved, 30);
+    assert.equal(held.recipes[skus[0]].parts[id], 70);
     assert.equal(held.catalog[1].available, 0);
     assert.equal(held.orders.find((x) => x.id === order).cost, 50);
     await save(

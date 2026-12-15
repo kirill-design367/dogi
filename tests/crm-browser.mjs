@@ -87,10 +87,40 @@ try {
   await page.getByText(batchName, { exact: true }).click();
   await d.getByText(/доступно 12/).waitFor();
   await action("Закрыть");
+  const meat = "Мясо " + Date.now();
+  const openMeat = () => page.getByText(meat, { exact: true }).click();
+  await click("Позиция");
+  await field("name", meat);
+  await d.locator("[name=unit]").selectOption("кг");
+  await field("category", "Сырьё");
+  await field("minimum", "0.125");
+  await save();
+  await openMeat();
+  await action("Приход");
+  await d.getByLabel("Количество, кг").fill("1.251");
+  await field("price", "1251");
+  await save();
+  await openMeat();
+  await d.getByText(/доступно 1,251 кг/).waitFor();
+  await d.getByRole("button", { name: /Партия №/ }).click();
+  await field("qty", "0.001");
+  await field("note", "Проверка");
+  await save();
+  await openMeat();
+  await d.getByText(/доступно 1,25 кг/).waitFor();
+  await action("Изменить");
+  const unit = d.locator("[name=unit]");
+  await unit.selectOption("г");
+  assert.equal(await d.locator("[name=minimum]").inputValue(), "125");
+  await unit.selectOption("кг");
+  assert.equal(await d.locator("[name=minimum]").inputValue(), "0.125");
+  await save();
   await click("Техкарты");
   await page.locator(".triptych button").first().click();
   await d.getByLabel(batchName, { exact: false }).fill("1");
   await d.getByText("12 шт.", { exact: true }).waitFor();
+  await d.getByLabel(meat, { exact: false }).fill("0.125");
+  await d.getByText("10 шт.", { exact: true }).waitFor();
   await action("Закрыть");
   await nav("Финансы");
   await click("Расход");
@@ -128,6 +158,17 @@ try {
     "CRM: mobile inventory, costing, expense, Kanban, library and review passed",
   );
   await nav("Настройки");
+  await page.getByRole("button", { name: /ChatPlace · API/ }).click();
+  assert.equal(
+    await d.locator("[name=secret]").getAttribute("type"),
+    "password",
+  );
+  assert.equal(await d.locator("[name=account]").count(), 0);
+  await d.getByRole("button", { name: "Проверить и сохранить" }).waitFor();
+  await action("Закрыть");
+  await page.getByRole("button", { name: /ChatPlace · вебхук Direct/ }).click();
+  assert.equal(await d.locator("[name=secret]").isEditable(), false);
+  await action("Закрыть");
   assert.deepEqual(errors, []);
   console.log("CRM mobile: lead → checkout → packing → delivery → pet passed");
 } finally {

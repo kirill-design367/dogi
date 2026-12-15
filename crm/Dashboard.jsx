@@ -1,5 +1,5 @@
 import { warehouseAlerts } from "./Operations";
-import { totals } from "./accounting";
+import { totals, quantity } from "./accounting";
 import React, { useState } from "react";
 import {
   CalendarDays,
@@ -501,9 +501,7 @@ export default function Dashboard() {
                       {m.name}
                       {m.low && <small className="warn">Пора докупить</small>}
                     </span>
-                    <strong>
-                      {num(m.free)} {m.unit}
-                    </strong>
+                    <strong>{quantity(m.free, m.unit)}</strong>
                   </button>
                 ))}
             </section>

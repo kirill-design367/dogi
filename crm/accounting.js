@@ -1,3 +1,22 @@
+// Inventory API quantities are always whole grams or pieces. kg is a display/input choice.
+export function displayAmount(value, unit) {
+  return unit === "кг" ? value / 1000 : Number(value);
+}
+export function baseAmount(value, unit) {
+  const n = Number(value) * (unit === "кг" ? 1000 : 1);
+  const whole = Math.round(n);
+  if (!Number.isSafeInteger(whole) || Math.abs(n - whole) > 1e-6)
+    throw new Error("Укажите целое число граммов или штук.");
+  return whole;
+}
+export function quantity(value, unit) {
+  return (
+    displayAmount(value, unit).toLocaleString("ru-RU", {
+      maximumFractionDigits: 3,
+    }) + (unit ? " " + unit : "")
+  );
+}
+
 // Cost is frozen by the server at reservation. All underlying cash entries are in kopecks.
 export function occurrences(entries, start, end) {
   const rows = [];

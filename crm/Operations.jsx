@@ -11,7 +11,14 @@ import {
   short,
   Empty,
 } from "./common";
-import { supplies, estimate, totals } from "./accounting";
+import {
+  supplies,
+  estimate,
+  totals,
+  displayAmount,
+  baseAmount,
+  quantity,
+} from "./accounting";
 const operations = {
   opening: "Начальный остаток",
   purchase: "Приход",
@@ -112,7 +119,8 @@ function RecipeInfo({ p, recipe, parts }) {
             .reduce((s, l) => s + l.quantity - l.reserved, 0);
           return parts[m.id] > free ? (
             <p key={m.id} className="warn">
-              На один бокс не хватает · {m.name} {parts[m.id] - free} {m.unit}
+              На один бокс не хватает · {m.name}{" "}
+              {quantity(parts[m.id] - free, m.unit)}
             </p>
           ) : null;
         })}
@@ -196,21 +204,19 @@ export function Stock({ filter }) {
                 <span className="grow">
                   <strong>{m.name}</strong>
                   <small>
-                    {m.category} · резерв {num(m.reserved)} {m.unit}
+                    {m.category} · резерв {quantity(m.reserved, m.unit)}
                   </small>
                   {expiry.includes(m) && (
                     <small className="warn">Проверьте срок годности</small>
                   )}
                 </span>
                 <span className="end">
-                  <b>
-                    {num(m.free)} {m.unit}
-                  </b>
+                  <b>{quantity(m.free, m.unit)}</b>
                   {m.unit === "г" && m.free >= 1000 && (
-                    <small>{num(m.free / 1000)} кг</small>
+                    <small>{quantity(m.free, "кг")}</small>
                   )}
                   <small className={m.low ? "warn" : ""}>
-                    {m.low ? "Докупить" : "Мин. " + num(m.minimum)}
+                    {m.low ? "Докупить" : "Мин. " + quantity(m.minimum, m.unit)}
                   </small>
                 </span>
                 <ChevronRight />
@@ -261,9 +267,7 @@ export function Stock({ filter }) {
                   {x.note.length === 24 ? short(x.note) : x.note}
                 </small>
               </span>
-              <b>
-                {num(x.delta || x.held)} {names[x.batch]?.unit}
-              </b>
+              <b>{quantity(x.delta || x.held, names[x.batch]?.unit)}</b>
             </div>
           ))}
         </section>
@@ -420,20 +424,41 @@ export const operationTitles = {
 export function OperationForm({ kind, r, Form }) {
   const { data, open } = useApp();
   const [parts, edit] = useState(r.parts || {}),
-    [kg, toggle] = useState(false);
+    [unit, setUnit] = useState(r.unit || "г"),
+    [minimum, setMinimum] = useState(displayAmount(r.minimum || 0, unit));
+  const kg = unit === "кг";
   const m = data.materials.find((m) => m.id === r.material);
   if (kind === "material")
     return (
-      <Form route={kind} build={(d) => ({ ...d, id: r.id })}>
+      <Form
+        route={kind}
+        build={(d) => ({
+          ...d,
+          id: r.id,
+          unit,
+          minimum: baseAmount(d.minimum, unit),
+        })}
+      >
         <Field label="Название" name="name" defaultValue={r.name} required />
-        {!r.id && (
-          <Field label="Единица">
-            <select name="unit">
-              <option>г</option>
-              <option>шт</option>
-            </select>
-          </Field>
-        )}
+        <Field label="Единица">
+          <select
+            name="unit"
+            value={unit}
+            disabled={r.unit === "шт"}
+            onChange={(e) => {
+              const next = e.target.value;
+              if (minimum !== "" && unit !== "шт" && next !== "шт") {
+                const grams = Number(minimum) * (kg ? 1000 : 1);
+                setMinimum(displayAmount(Number(grams.toPrecision(14)), next));
+              }
+              setUnit(next);
+            }}
+          >
+            <option>г</option>
+            <option>кг</option>
+            {(!r.id || r.unit === "шт") && <option>шт</option>}
+          </select>
+        </Field>
         <Field
           label="Категория"
           name="category"
@@ -449,10 +474,12 @@ export function OperationForm({ kind, r, Form }) {
           )}
         </datalist>
         <Field
-          label="Минимальный остаток в выбранных единицах"
+          label={"Минимальный остаток, " + unit}
           name="minimum"
           type="number"
-          defaultValue={r.minimum || 0}
+          step={kg ? 0.001 : 1}
+          value={minimum}
+          onChange={(e) => setMinimum(e.target.value)}
           min="0"
           required
         />
@@ -464,8 +491,8 @@ export function OperationForm({ kind, r, Form }) {
       <>
         <h2>{r.name}</h2>
         <p>
-          {r.supplier} · всего {r.onHand} {r.unit} · резерв {r.reserved} ·
-          доступно {r.free}
+          {r.supplier} · всего {quantity(r.onHand, r.unit)} · резерв{" "}
+          {quantity(r.reserved, r.unit)} · доступно {quantity(r.free, r.unit)}
         </p>
         <div className="bar">
           <button className="outline" onClick={() => open("material", r)}>
@@ -482,7 +509,7 @@ export function OperationForm({ kind, r, Form }) {
             <span className="grow">
               <strong>{l.label || "Партия № " + l.id}</strong>
               <small>
-                Приход {l.received} · резерв {l.reserved}
+                Приход {l.received} · резерв {quantity(l.reserved, r.unit)}
               </small>
               {l.expires && (
                 <small className={l.expires < day() ? "warn" : ""}>
@@ -491,11 +518,11 @@ export function OperationForm({ kind, r, Form }) {
               )}
               {l.cents != null && (
                 <small>
-                  {rub(l.cents / 100)} за {l.initial} {r.unit}
+                  {rub(l.cents / 100)} за {quantity(l.initial, r.unit)}
                 </small>
               )}
             </span>
-            {l.quantity} {r.unit}
+            {quantity(l.quantity, r.unit)}
             <ChevronRight />
           </button>
         ))}
@@ -508,22 +535,22 @@ export function OperationForm({ kind, r, Form }) {
         build={(d) => ({
           ...d,
           id: r.id,
-          qty: Math.round(+d.qty * (kg ? 1000 : 1)),
+          qty: baseAmount(d.qty, unit),
           cents: cents(d.price),
           opening: !!d.opening,
         })}
       >
         <h2>{r.name}</h2>
-        {r.unit === "г" && (
+        {r.unit !== "шт" && (
           <Tabs
             items={{ g: "Граммы", kg: "Килограммы" }}
             value={kg ? "kg" : "g"}
-            change={(k) => toggle(k === "kg")}
+            change={(k) => setUnit(k === "kg" ? "кг" : "г")}
           />
         )}
         <Field
           key={String(kg)}
-          label={"Количество, " + (kg ? "кг" : r.unit)}
+          label={"Количество, " + unit}
           name="qty"
           type="number"
           min={kg ? 0.001 : 1}
@@ -558,14 +585,17 @@ export function OperationForm({ kind, r, Form }) {
     return (
       <Form
         route="stock"
-        build={(d) => ({ ...d, id: r.id, before: r.quantity })}
+        build={(d) => ({
+          ...d,
+          id: r.id,
+          before: r.quantity,
+          qty: baseAmount(d.qty, m.unit),
+        })}
       >
         <h2>
-          {m.name} · {r.quantity} {m.unit}
+          {m.name} · {quantity(r.quantity, m.unit)}
         </h2>
-        <p>
-          Резерв {r.reserved} {m.unit}
-        </p>
+        <p>Резерв {quantity(r.reserved, m.unit)}</p>
         <Field label="Операция">
           <select name="operation">
             <option value="waste">Списание · сколько убрать</option>
@@ -574,6 +604,7 @@ export function OperationForm({ kind, r, Form }) {
         </Field>
         <Field
           label={"Количество, " + m.unit}
+          step={m.unit === "кг" ? 0.001 : 1}
           type="number"
           min="0"
           name="qty"
@@ -599,10 +630,12 @@ export function OperationForm({ kind, r, Form }) {
             type="number"
             min="0"
             disabled={locked}
-            value={parts[m.id] || ""}
+            step={m.unit === "кг" ? 0.001 : 1}
+            defaultValue={displayAmount(r.parts?.[m.id] || 0, m.unit) || ""}
             onChange={(e) => {
               const next = { ...parts };
-              if (+e.target.value > 0) next[m.id] = +e.target.value;
+              if (e.target.validity.valid && +e.target.value > 0)
+                next[m.id] = baseAmount(e.target.value, m.unit);
               else delete next[m.id];
               edit(next);
             }}

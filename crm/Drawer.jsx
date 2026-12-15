@@ -1,3 +1,4 @@
+import { quantity } from "./accounting";
 import { operationTitles, OperationForm } from "./Operations";
 import { studioTitles, StudioForm } from "./Studio";
 import React, { useState, useEffect, useRef } from "react";
@@ -578,9 +579,7 @@ function Detail({ record: r }) {
                 }
               </small>
             </span>
-            <b>
-              {l.qty} {l.unit}
-            </b>
+            <b>{quantity(l.qty, l.unit)}</b>
           </div>
         ))}
         {data.me.finance && (

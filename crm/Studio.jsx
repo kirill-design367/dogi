@@ -40,7 +40,8 @@ const stats = {
   leads: "Обращения",
 };
 const services = {
-  chatplace: "ChatPlace · Direct",
+  chatplace_api: "ChatPlace · API",
+  chatplace: "ChatPlace · вебхук Direct",
   cdek: "СДЭК · тестовые ПВЗ",
   bank: "Т-Банк · тестовый статус",
   ai: "OpenAI · помощник",
@@ -427,7 +428,8 @@ export function Connections() {
     <section className="panel">
       <h2>Интеграции</h2>
       <p>
-        Платежи и отправки отключены. Сохранение ключа не подтверждает связь.
+        Платежи и отправки отключены. Для ChatPlace API доступ проверяется при
+        сохранении.
       </p>
       {Object.entries(services).map(([service, v]) => (
         <button
@@ -439,7 +441,9 @@ export function Connections() {
             {v}
             <small>
               {data.connections.includes(service)
-                ? "Ключ сохранён"
+                ? service === "chatplace"
+                  ? "Секрет вебхука сохранён"
+                  : "Ключ сохранён"
                 : "Не настроено"}
             </small>
           </span>
@@ -716,10 +720,11 @@ function ReviewForm({ r, Form }) {
   );
 }
 function Provider({ r, assistant, Form }) {
-  const { data, request, send } = useApp();
-  const [reply, set] = useState(""),
+  const { data, request, send, open } = useApp();
+  const [reply, set] = useState(r.checked || ""),
     [loading, wait] = useState(false);
   const s = assistant ? "ai" : r.service;
+  const api = s === "chatplace_api";
   const active = data.connections.includes(s);
   const [token] = useState(() => crypto.randomUUID());
   const run = async (e) => {
@@ -742,6 +747,13 @@ function Provider({ r, assistant, Form }) {
   return (
     <>
       <h2>{services[s]}</h2>
+      {api && (
+        <p>
+          CRM проверит доступ к списку ботов через mcp.chatplace.io и сохранит
+          ключ в зашифрованном виде. Для передачи заявок и статистики нужен
+          отдельный вебхук Direct.
+        </p>
+      )}
       {s === "chatplace" && (
         <>
           <p>
@@ -764,10 +776,28 @@ function Provider({ r, assistant, Form }) {
       ) : (
         <Form
           route="connection"
-          title={active ? "Заменить ключ" : "Сохранить ключ"}
+          title={
+            api
+              ? active
+                ? "Проверить и заменить"
+                : "Проверить и сохранить"
+              : active
+                ? "Заменить ключ"
+                : "Сохранить ключ"
+          }
+          after={
+            api
+              ? (res) =>
+                  open("connection", {
+                    service: s,
+                    id: crypto.randomUUID(),
+                    checked: res.text,
+                  })
+              : undefined
+          }
           build={(d) => ({ ...d, service: s })}
         >
-          {s !== "chatplace" && (
+          {s !== "chatplace" && !api && (
             <Field
               label={
                 {
@@ -790,7 +820,14 @@ function Provider({ r, assistant, Form }) {
           <Field
             type={s === "chatplace" ? "text" : "password"}
             defaultValue={s === "chatplace" ? token : ""}
-            label="Секрет или API-ключ"
+            readOnly={s === "chatplace"}
+            label={
+              s === "chatplace"
+                ? "Секрет DOGI для X-Dogi-Token"
+                : api
+                  ? "API-ключ ChatPlace"
+                  : "Секрет или API-ключ"
+            }
             name="secret"
             required
             autoComplete="off"
@@ -799,7 +836,7 @@ function Provider({ r, assistant, Form }) {
       )}
       {active && s !== "chatplace" && (s !== "ai" || assistant) && (
         <form className="stack" onSubmit={run}>
-          {assistant ? (
+          {api ? null : assistant ? (
             <Field label="Задача">
               <textarea
                 name="prompt"
@@ -816,11 +853,13 @@ function Provider({ r, assistant, Form }) {
           <button className="outline" disabled={loading}>
             {loading
               ? "Запрос…"
-              : assistant
-                ? "Отправить запрос"
-                : s === "cdek"
-                  ? "Проверить ПВЗ"
-                  : "Проверить статус"}
+              : api
+                ? "Проверить сохранённый ключ"
+                : assistant
+                  ? "Отправить запрос"
+                  : s === "cdek"
+                    ? "Проверить ПВЗ"
+                    : "Проверить статус"}
           </button>
           {reply && <div className="answer">{reply}</div>}
         </form>

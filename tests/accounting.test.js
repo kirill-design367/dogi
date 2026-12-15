@@ -1,6 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { occurrences, totals, estimate } from "../crm/accounting.js";
+import {
+  occurrences,
+  totals,
+  estimate,
+  quantity,
+  displayAmount,
+  baseAmount,
+} from "../crm/accounting.js";
 test("Месячное повторение сохраняет исходный день после февраля и останавливается", () => {
   const entry = { starts: "2024-01-31", monthly: true, ends: "2024-03-31" };
   assert.deepEqual(
@@ -36,4 +43,15 @@ test("Приход влияет на деньги один раз, прибыл�
     ).cost,
     37.5,
   );
+});
+
+test("Вес хранится в граммах, точность — один грамм", () => {
+  for (const grams of [0, 1, 70, 1001, 1249, 99999999]) {
+    assert.equal(baseAmount(displayAmount(grams, "кг"), "кг"), grams);
+  }
+  assert.equal(quantity(1, "кг"), "0,001 кг");
+  assert.equal(quantity(-1249, "кг"), "-1,249 кг");
+  assert.equal(quantity(10, "шт"), "10 шт");
+  assert.throws(() => baseAmount("0.0001", "кг"));
+  assert.throws(() => baseAmount("0.5", "г"));
 });

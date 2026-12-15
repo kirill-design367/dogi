@@ -100,3 +100,24 @@ foreach ([1, 2] as $delivery) {
     );
 }
 echo "Verified signed test notification, timestamp, amount and idempotent replay.\n";
+
+// ChatPlace can send either plain JSON or an SSE stream with notifications.
+require_once __DIR__ . "/../server/core.php";
+require_once __DIR__ . "/../server/crm/chatplace.php";
+$rpc = '{"jsonrpc":"2.0","id":2,"result":{"content":[]}}';
+foreach ([$rpc, "data: {}\r\n\r\nevent: message\r\ndata: $rpc\r\n\r\n"] as $response) {
+    check(chatPlaceResult($response, 2) === ["content" => []], "Bad MCP response");
+}
+foreach ([
+    $rpc,
+    '{"jsonrpc":"2.0","id":1,"result":{"isError":true}}',
+    '{"jsonrpc":"2.0","id":1,"error":{"message":"private"}}',
+] as $response) {
+    try {
+        chatPlaceResult($response, 1);
+        throw new RuntimeException("Accepted a failed or mismatched MCP response");
+    } catch (ApiError $e) {
+        check(!str_contains($e->getMessage(), "private"), "Raw provider error");
+    }
+}
+echo "Verified ChatPlace JSON, SSE and error handling.\n";

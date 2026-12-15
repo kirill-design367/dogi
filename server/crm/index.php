@@ -116,9 +116,24 @@ try {
                 expireOrders();
                 $out = crmCheckout($body, $me["role"], $route);
             } else {
+                // Check before opening a write transaction or replacing a working key.
+                if (
+                    $route === "connection" &&
+                    ($body["service"] ?? "") === "chatplace_api" &&
+                    ($body["disable"] ?? false) !== true
+                ) {
+                    if ($me["role"] !== "owner") {
+                        reject(403, "Только для собственника.");
+                    }
+                    limitRequests("provider", 20);
+                    $checked = checkChatPlace(chatPlaceKey($body));
+                }
                 db()->beginTransaction();
                 if (in_array($route, OPS, true)) {
                     $out = businessWrite($me, $route, $body);
+                    if (isset($checked)) {
+                        $out["text"] = $checked;
+                    }
                 } elseif (
                     in_array($route, ["admin", "password", "logout"], true)
                 ) {

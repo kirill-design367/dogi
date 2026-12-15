@@ -89,20 +89,24 @@ function writeOperation(string $route, array $b): int|string
                 reject(409, "Такая позиция уже есть.");
             }
             if ($id) {
-                record(
-                    query("SELECT id FROM materials WHERE id=? FOR UPDATE", [
+                $current = record(
+                    query("SELECT unit FROM materials WHERE id=? FOR UPDATE", [
                         $id,
                     ])->fetch(),
                 );
+                // Weight stays in grams across batches, reservations and recipes.
+                $unit = isset($b["unit"])
+                    ? oneOf($b, "unit", $current["unit"] === "шт" ? ["шт"] : ["г", "кг"])
+                    : $current["unit"];
                 query(
-                    "UPDATE materials SET name=?,category=?,minimum=?,supplier=? WHERE id=?",
-                    [...$params, $id],
+                    "UPDATE materials SET name=?,category=?,minimum=?,supplier=?,unit=? WHERE id=?",
+                    [...$params, $unit, $id],
                 );
                 return $id;
             }
             query(
                 "INSERT INTO materials(name,category,minimum,supplier,unit) VALUES (?,?,?,?,?)",
-                [...$params, oneOf($b, "unit", ["г", "шт"])],
+                [...$params, oneOf($b, "unit", ["г", "кг", "шт"])],
             );
             return db()->lastInsertId();
         case "receipt":

@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . "/chatplace.php";
 // Provider URLs are fixed. This release has no live acquiring or shipping calls.
 function connection(string $name): array
 {
@@ -13,7 +14,7 @@ function connection(string $name): array
 }
 function setConnection(array $b): string
 {
-    $name = oneOf($b, "service", ["chatplace", "ai", "cdek", "bank"]);
+    $name = oneOf($b, "service", ["chatplace", "chatplace_api", "ai", "cdek", "bank"]);
     if (($b["disable"] ?? false) === true) {
         query("DELETE FROM crm_connections WHERE service=?", [$name]);
         return $name;
@@ -22,8 +23,13 @@ function setConnection(array $b): string
     if (strlen($secret) < 8 || preg_match('/[\x00-\x20]/', $secret)) {
         reject(422, "Проверьте ключ.");
     }
-    $id = field($b, "account", 120, $name === "chatplace");
+    $id = in_array($name, ["chatplace", "chatplace_api"], true)
+        ? ""
+        : field($b, "account", 120);
     if ($name === "chatplace") {
+        if (str_starts_with($secret, "cpk_")) {
+            reject(422, "Сохраните API-ключ в разделе «ChatPlace · API».");
+        }
         if (strlen($secret) < 32) {
             reject(422, "Нужен ключ от 32 символов.");
         }
@@ -106,7 +112,9 @@ function remoteJson(
         reject(503, "Включите расширение PHP cURL на хостинге.");
     }
     $curl = curl_init($url);
-    $headers = ["Accept: application/json"];
+    $headers = [$url === CHATPLACE_MCP
+        ? "Accept: application/json, text/event-stream"
+        : "Accept: application/json"];
     if ($token) {
         $headers[] = "Authorization: Bearer " . $token;
     }
@@ -131,6 +139,12 @@ function remoteJson(
     ]);
     $result = curl_exec($curl);
     $code = curl_getinfo($curl, CURLINFO_HTTP_CODE);
+    if ($url === CHATPLACE_MCP) {
+        if ($code !== 200 || !is_string($result)) {
+            reject(502, "Нет доступа к ChatPlace (HTTP $code). Проверьте ключ и доступность API.");
+        }
+        return chatPlaceResult($result, $body["id"]);
+    }
     $json = $result ? json_decode($result, true) : null;
     if (!is_array($json) || $code < 200 || $code >= 300) {
         reject(
@@ -150,10 +164,13 @@ function callProvider(string $route, array $b): array
 {
     limitRequests("provider", 20);
     $service =
-        $route === "assistant" ? "ai" : oneOf($b, "service", ["bank", "cdek"]);
+        $route === "assistant" ? "ai" : oneOf($b, "service", ["bank", "cdek", "chatplace_api"]);
     $config = connection($service);
     $id = $config["id"];
     $secret = $config["secret"];
+    if ($service === "chatplace_api") {
+        return ["text" => checkChatPlace($secret)];
+    }
     if ($service === "ai") {
         $task = paragraph($b, "prompt", 3000, false);
         $input =
