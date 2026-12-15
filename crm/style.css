@@ -1334,3 +1334,197 @@ label.check {
     height: 21px;
   }
 }
+
+/* Content activity and visit cohorts */
+.pulse,
+.insights > section {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+  align-content: start;
+}
+.pulseBody {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) 2fr;
+  gap: 24px;
+  align-items: center;
+}
+.pulseBody p {
+  margin: 8px 0;
+}
+.bigCounter {
+  display: block;
+  font-size: clamp(32px, 4.4vw, 70px);
+  letter-spacing: -0.065em;
+  line-height: 1.14;
+  overflow-wrap: anywhere;
+}
+.syncLabel {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.syncLabel i {
+  border-radius: 50%;
+  background: #b4a88c;
+  width: 8px;
+  height: 8px;
+}
+.syncLabel .fresh {
+  background: #4a855b;
+}
+.pulseTiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  gap: 8px;
+}
+.pulseTiles button {
+  display: grid;
+  justify-content: stretch;
+  align-content: space-between;
+  text-align: left;
+  background: #f7f6f2;
+  padding: 14px;
+  gap: 6px;
+  border-radius: 15px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pulseTiles .selected {
+  background: #22221e;
+  color: white;
+}
+.pulseTiles .selected small {
+  color: #e4dfd5;
+}
+.pulseTiles strong,
+.conversion b {
+  font-size: 22px;
+  display: block;
+}
+.dailyPlot,
+.journeyList {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.dailyBars {
+  height: 120px;
+  display: flex;
+  align-items: stretch;
+  gap: 1px;
+  background: repeating-linear-gradient(
+    0deg,
+    var(--line) 0 1px,
+    transparent 1px 33.33%
+  );
+}
+.dailyBars button {
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  min-width: 0;
+  padding: 0;
+  flex: 1;
+}
+.dailyBars button span {
+  background: #b7a283;
+  max-width: 42px;
+  width: 80%;
+  border-radius: 5px 5px 0 0;
+}
+.dailyBars button .active {
+  background: #27251d;
+}
+.dailyBars button .missing {
+  border-bottom: 2px dashed #bbb;
+}
+.conversion {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 22px;
+  justify-content: space-between;
+}
+.conversion small,
+.pulseTiles small {
+  display: block;
+}
+.pulse .syncLabel {
+  display: flex;
+}
+.journeyList strong small {
+  display: inline;
+}
+.conversion {
+  padding: 14px 16px;
+  background: #f7f6f2;
+  border-radius: 14px;
+}
+@media (min-width: 981px) {
+  .columns.insights {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.insights h2 svg {
+  vertical-align: middle;
+}
+.insights .compact {
+  max-width: 100%;
+}
+.stepMeter {
+  background: #f5f3ee;
+  border-radius: 10px;
+  height: 8px;
+  margin-top: 6px;
+  overflow: hidden;
+}
+.stepMeter div {
+  background: #9f8562;
+  height: 100%;
+  border-radius: 10px;
+}
+.dispatch .stack {
+  padding: 15px 0;
+}
+@media (max-width: 840px) {
+  .pulseBody {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .pulseTiles {
+    grid-template-columns: 1fr 1fr;
+  }
+  .pulseTiles button {
+    padding: 10px;
+  }
+  .dailyBars {
+    gap: 0;
+  }
+}
+@media print {
+  body:has(.dispatch[open]) * {
+    visibility: hidden;
+  }
+  body .dispatch[open] .stack,
+  body .dispatch[open] .stack * {
+    visibility: visible;
+  }
+  body:has(.dispatch[open]) dialog[open] {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    width: 100%;
+    overflow: visible;
+    animation: none;
+  }
+  .dispatch[open] .stack {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    padding: 18mm;
+    background: white;
+  }
+  .dispatch[open] button {
+    display: none;
+  }
+}

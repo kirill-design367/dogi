@@ -235,3 +235,31 @@ CREATE TABLE IF NOT EXISTS inbound_events (
 CREATE TABLE IF NOT EXISTS crm_connections (
  service VARCHAR(32) PRIMARY KEY, settings TEXT NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- One journey per browser visit. No raw browser identifiers or contact fields.
+CREATE TABLE IF NOT EXISTS crm_journeys (
+    digest CHAR(64) PRIMARY KEY,
+    day_msk DATE NOT NULL,
+    source_code VARCHAR(24) NOT NULL,
+    campaign VARCHAR(160) NOT NULL,
+    step_no TINYINT UNSIGNED NOT NULL,
+    INDEX(day_msk, source_code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS crm_web_orders (
+    order_id CHAR(24) PRIMARY KEY,
+    journey CHAR(64) NOT NULL,
+    INDEX(journey),
+    FOREIGN KEY(order_id) REFERENCES orders(id),
+    FOREIGN KEY(journey) REFERENCES crm_journeys(digest)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS crm_social (
+    day_msk DATE PRIMARY KEY,
+    metrics JSON NOT NULL,
+    observed_at DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS crm_sync (
+    service VARCHAR(32) PRIMARY KEY,
+    checked_at DATETIME NOT NULL,
+    status_text VARCHAR(500) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

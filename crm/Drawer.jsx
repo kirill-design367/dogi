@@ -1,3 +1,4 @@
+import { segments } from "./customers";
 import { quantity } from "./accounting";
 import { operationTitles, OperationForm } from "./Operations";
 import { studioTitles, StudioForm } from "./Studio";
@@ -378,6 +379,14 @@ function Profile({ record: r }) {
     <>
       <div>
         <h2>{c.name}</h2>
+        <p>
+          {segments[c.segment]}
+          {c.nextSale &&
+            " · " +
+              (c.dueAgain
+                ? "Пора предложить повтор"
+                : "Предложить повтор " + c.nextSale)}
+        </p>
         {c.reminder && <p>Связаться · {c.reminder}</p>}
         {["phone", "email", "instagram", "telegram", "city", "note"].map(
           (k) =>
@@ -440,8 +449,9 @@ function Profile({ record: r }) {
       ))}
       <div>
         <h2>
-          Покупки · {sales.length} ·{" "}
-          {rub(sales.reduce((s, x) => s + x.total, 0))}
+          Покупки · {sales.length}
+          {data.me.finance &&
+            " · " + rub(sales.reduce((s, x) => s + x.total, 0))}
         </h2>
         {first && <p>Первый источник · {sources[first.source]}</p>}
         {sales.length > 0 && <p>Последняя покупка · {stamp(sales[0].date)}</p>}
@@ -601,6 +611,50 @@ function Detail({ record: r }) {
           {o.city} · {pickup(o.pickup)}
         </p>
         <p>{[o.due, o.track, o.note].filter(Boolean).join(" · ")}</p>
+        {o.stage !== "cancelled" && (
+          <details className="dispatch">
+            <summary>Черновик накладной · СДЭК</summary>
+            <div className="stack">
+              <h2>DOGI · {short(o.id)}</h2>
+              <strong>
+                {o.name || c.name} · {o.phone || c.phone}
+              </strong>
+              <p>
+                {o.city} · {pickup(o.pickup)}
+              </p>
+              {Object.entries(o.lines).map(([sku, line]) => (
+                <div key={sku}>
+                  {sku} × {line.qty}
+                </div>
+              ))}
+              <p>
+                Вес содержимого ·{" "}
+                {Object.entries(o.lines).reduce(
+                  (sum, [sku, line]) =>
+                    sum +
+                    Number(data.catalog.find((p) => p.id === sku)?.grams || 0) *
+                      line.qty,
+                  0,
+                )}{" "}
+                г без упаковки
+              </p>
+              <p>Внутренний лист отправки. В СДЭК не передан.</p>
+              <button className="outline" onClick={() => window.print()}>
+                Печать черновика
+              </button>
+            </div>
+          </details>
+        )}
+        {data.me.finance && Object.keys(o.utm || {}).length > 0 && (
+          <details>
+            <summary>Метки перехода</summary>
+            {Object.entries(o.utm).map(([k, v]) => (
+              <p key={k}>
+                {k} · {v}
+              </p>
+            ))}
+          </details>
+        )}
       </div>
       <details>
         <summary>Изменить отправку или комментарий</summary>

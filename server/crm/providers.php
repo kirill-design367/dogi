@@ -17,6 +17,7 @@ function setConnection(array $b): string
     $name = oneOf($b, "service", ["chatplace", "chatplace_api", "ai", "cdek", "bank"]);
     if (($b["disable"] ?? false) === true) {
         query("DELETE FROM crm_connections WHERE service=?", [$name]);
+        if ($name === "chatplace_api") query("DELETE FROM crm_sync WHERE service=?", [$name]);
         return $name;
     }
     $secret = field($b, "secret", 500);

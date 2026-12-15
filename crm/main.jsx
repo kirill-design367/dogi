@@ -41,7 +41,8 @@ import Drawer from "./Drawer";
 import logo from "../public/media/dogi.svg";
 import photo from "../public/media/moment-0.webp";
 import "./style.css";
-import { Stock, Finance, Tabs } from "./Operations";
+import { segmentCustomers, segments } from "./customers";
+import { Stock, Finance } from "./Operations";
 import { Studio, Reviews, Connections } from "./Studio";
 
 const pages = {
@@ -139,7 +140,8 @@ function Directory({ type, initialFilter }) {
       : {
           follow: "Связаться",
           pets: "С питомцами",
-          repeat: "Повторные покупатели",
+          ...segments,
+          dueAgain: "Пора предложить повтор",
         };
   const shown = list.filter((row) => {
     const c = customers[row.customer ?? row.id] || row;
@@ -162,9 +164,11 @@ function Directory({ type, initialFilter }) {
       } else if (filter === "due") {
         if (row.stage !== "ready") return false;
       } else if (filter === "follow") {
-        if (!c.reminder || c.reminder > day()) return false;
-      } else if (filter === "repeat") {
-        if (c.sales < 2) return false;
+        if (!c.dueAgain && (!c.reminder || c.reminder > day())) return false;
+      } else if (filter === "dueAgain") {
+        if (!c.dueAgain) return false;
+      } else if (Object.hasOwn(segments, filter) && type === "people") {
+        if (c.segment !== filter) return false;
       } else if (filter === "pets") {
         if (!c.pets.length) return false;
       } else if (row.stage !== filter) return false;
@@ -242,7 +246,7 @@ function Directory({ type, initialFilter }) {
               <Badge value={x.stage} dict={leads} />
             </button>
           ) : (
-            <PersonRow key={x.id} c={x} />
+            <PersonRow key={x.id} c={customers[x.id]} />
           ),
         )}
       </div>
@@ -299,8 +303,6 @@ function Settings() {
               if (
                 await send("admin", {
                   password: d.get("password"),
-                  enabled: d.has("enabled"),
-                  finance: d.has("finance"),
                 })
               )
                 form.reset();
@@ -308,41 +310,24 @@ function Settings() {
           >
             <h2>Доступ администратора</h2>
             <p>
-              Заказы, заявки и клиенты. Изменения завершат текущие сеансы
-              администратора.
+              Заказы, заявки, склад и контент. Администратор сразу входит с этим
+              паролем. Замена завершит его сеансы.
             </p>
             <Field
               type="password"
-              label="Временный пароль"
+              label="Пароль администратора"
               name="password"
               autoComplete="new-password"
-              placeholder={
-                data.admin ? "Оставьте пустым для сохранения" : "От 12 символов"
-              }
+              placeholder="От 12 символов"
               minLength={12}
-              required={!data.admin}
+              required
             />
-            <label className="check">
-              <input
-                name="enabled"
-                type="checkbox"
-                defaultChecked={!!data.admin?.enabled}
-              />
-              Разрешить вход
-            </label>
-            <label className="check">
-              <input
-                name="finance"
-                type="checkbox"
-                defaultChecked={!!data.admin?.financial}
-              />
-              Показывать финансовый обзор и источники
-            </label>
             <button className="solid" disabled={busy}>
               Сохранить доступ
             </button>
           </form>
         )}
+        {owner && <Reviews />}
         {owner && "backup" in data && (
           <section className="panel">
             <h2>Резервная копия</h2>
@@ -456,6 +441,36 @@ function App() {
     };
   }, [view, panel]);
   useEffect(() => {
+    if (!data?.socialConnected || !["home", "studio"].includes(view.type))
+      return;
+    let active = true,
+      running = false;
+    const poll = async () => {
+      if (document.hidden || running || lock.current) return;
+      const checked = data.sync?.checked;
+      if (
+        checked &&
+        Date.now() - Date.parse(checked.replace(" ", "T") + "Z") < 330000
+      )
+        return;
+      running = true;
+      try {
+        await request("socialSync", {}, data.me.csrf);
+        if (active && !lock.current) await refresh();
+      } catch {
+        // Keep the last successful values until the next scheduled attempt.
+      } finally {
+        running = false;
+      }
+    };
+    poll();
+    const timer = setInterval(poll, 300000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [data?.sync?.checked, data?.socialConnected, view.type, data?.me.csrf]);
+  useEffect(() => {
     if (notice) {
       const t = setTimeout(() => notify(""), 2700);
       return () => clearTimeout(t);
@@ -500,21 +515,17 @@ function App() {
     );
   if (!data || data.me.change)
     return <SignIn me={data?.me} {...{ send, busy, error, exit }} />;
-  const { type, filter } = view;
-  const tab =
-    type === "leads" ? "orders" : type === "reviews" ? "people" : type;
+  const admin = data.me.role === "admin";
   const visible = Object.entries(pages).filter(
-    ([id]) =>
-      (id !== "finance" || data.me.finance) &&
-      (id !== "studio" || data.me.role === "owner"),
+    ([id]) => !admin || ["orders", "stock", "studio"].includes(id),
   );
-  const visibleType = visible.some(([id]) => id === tab) ? type : "home";
-  const customers = Object.fromEntries(
-    data.clients.map((c) => [c.id, { ...c, sales: 0 }]),
-  );
-  for (const o of data.orders)
-    if (!o.test && o.payment === "paid" && o.stage !== "cancelled")
-      customers[o.customer].sales++;
+  const type =
+    admin && !["orders", "leads", "stock", "studio"].includes(view.type)
+      ? "orders"
+      : view.type;
+  const filter = type === view.type ? view.filter : "";
+  const tab = type === "leads" ? "orders" : type;
+  const customers = segmentCustomers(data.clients, data.orders, day());
   const newLead = data.leads.filter((x) => x.stage === "new").length;
   return (
     <Context.Provider
@@ -575,7 +586,13 @@ function App() {
               <span>Рабочее пространство</span>
             </div>
             <div className="bar">
-              <span className="mode">Тестовые платежи</span>
+              {admin ? (
+                <button className="link" onClick={exit}>
+                  Выйти
+                </button>
+              ) : (
+                <span className="mode">Тестовые платежи</span>
+              )}
               <button aria-label="Обновить" disabled={busy} onClick={refresh}>
                 <RefreshCw />
               </button>
@@ -588,44 +605,31 @@ function App() {
                 className="solid"
                 onClick={() =>
                   open(
-                    type === "reviews"
-                      ? "review"
-                      : type === "people"
-                        ? "client"
-                        : type === "leads"
-                          ? "lead"
-                          : "order",
+                    type === "people"
+                      ? "client"
+                      : type === "leads"
+                        ? "lead"
+                        : "order",
                   )
                 }
               >
                 <Plus />
-                {type === "reviews"
-                  ? "Отзыв"
-                  : type === "people"
-                    ? "Клиент"
-                    : type === "leads"
-                      ? "Заявка"
-                      : "Новый заказ"}
+                {type === "people"
+                  ? "Клиент"
+                  : type === "leads"
+                    ? "Заявка"
+                    : "Новый заказ"}
               </button>
             )}
           </div>
           {error && !panel && <p role="alert">{error}</p>}
-          {tab === "people" && (
-            <Tabs
-              items={{ people: "Клиенты", reviews: "Отзывы" }}
-              value={type}
-              change={go}
-            />
-          )}
-          {type === "reviews" ? (
-            <Reviews />
-          ) : type === "stock" ? (
+          {type === "stock" ? (
             <Stock key={filter} filter={filter} />
-          ) : visibleType === "studio" ? (
+          ) : type === "studio" ? (
             <Studio key={filter} filter={filter} />
-          ) : visibleType === "finance" ? (
+          ) : type === "finance" ? (
             <Finance />
-          ) : visibleType === "home" ? (
+          ) : type === "home" ? (
             <Dashboard />
           ) : type === "settings" ? (
             <Settings />

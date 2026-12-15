@@ -50,7 +50,7 @@ function businessWrite(array $me, string $route, array $in): array
 {
     if (
         $me["role"] !== "owner" &&
-        !in_array($route, ["material", "receipt", "stock", "review"], true)
+        !in_array($route, ["material", "receipt", "stock", "publication", "asset", "importStats"], true)
     ) {
         reject(403, "Только для собственника.");
     }
@@ -63,6 +63,13 @@ function businessWrite(array $me, string $route, array $in): array
             reject(409, "Повторите действие.");
         }
         return ["id" => $old["entity"]];
+    }
+    if ($route === "publication" && !$me["finance"]) {
+        $in["cents"] = 0;
+        if (!empty($in["id"])) {
+            $oldPost = record(query("SELECT details FROM publications WHERE id=? FOR UPDATE", [(int)$in["id"]])->fetch());
+            $in["cents"] = unseal($oldPost["details"])["cents"] ?? 0;
+        }
     }
     $id = writeOperation($route, $in);
     query("INSERT INTO crm_writes VALUES (?,?,?)", [$key, $route, $id]);

@@ -80,6 +80,7 @@ function crmState(array $me): array
         );
         $result["orders"][] = [
             "id" => $id,
+            "utm" => $me["finance"] ? json_decode($o["utm"] ?? "{}", true) : [],
             "date" => $o["created_at"],
             "total" => (int) $o["total_rub"],
             "customer" => $cid,
@@ -108,6 +109,14 @@ function crmState(array $me): array
             ] + unseal($l["details"]);
     }
     if ($me["finance"]) {
+        $result["journeys"] = query(
+            "SELECT j.day_msk AS day,j.source_code AS source,j.campaign,COUNT(*) AS visits,
+             SUM(j.step_no>=2) AS carts,SUM(j.step_no>=3) AS checkouts,SUM(j.step_no=4) AS ordered,
+             SUM(EXISTS(SELECT 1 FROM crm_web_orders w JOIN payments p ON w.order_id=p.order_id
+                JOIN orders o ON o.id=w.order_id WHERE w.journey=j.digest AND p.status='paid'
+                AND p.provider<>'sandbox' AND o.status NOT IN ('cancelled','expired','test_declined'))) AS paid
+             FROM crm_journeys j GROUP BY j.day_msk,j.source_code,j.campaign",
+        )->fetchAll();
         $result["visits"] = query(
             "SELECT day_msk AS day,source_code AS source,hits FROM crm_visits",
         )->fetchAll();
@@ -123,7 +132,7 @@ function crmState(array $me): array
         }
         $result["admin"] =
             query(
-                "SELECT enabled,financial FROM crm_users WHERE role_id='admin'",
+                "SELECT enabled FROM crm_users WHERE role_id='admin'",
             )->fetch() ?:
             null;
         $result["audit"] = query(

@@ -47,6 +47,12 @@ try {
   await action("Оформить заказ по заявке");
   await field("pickup", "Тест");
   await action("Создать заказ");
+  await d.getByText("Черновик накладной · СДЭК").click();
+  await d
+    .locator(".dispatch")
+    .getByText(/В СДЭК не передан/)
+    .waitFor();
+  await d.getByText("Черновик накладной · СДЭК").click();
   for (const step of [
     "Подтвердить заказ",
     "Провести тестовую оплату",
@@ -129,6 +135,12 @@ try {
   await save();
   await page.getByText(batchName, { exact: true }).first().waitFor();
   await nav("Контент");
+  await page.locator(".pulseTiles").getByText("Запуски автоматизаций").click();
+  assert(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
   await click("Идея");
   await field("title", batchName);
   await field("description", "Две\nстроки");
@@ -147,7 +159,8 @@ try {
   await save();
   await page.getByRole("link", { name: new RegExp(batchName) }).waitFor();
   await nav("Клиенты");
-  await click("Отзывы");
+  assert.equal(await page.getByText("Отзывы", { exact: true }).count(), 0);
+  await nav("Настройки");
   await click("Отзыв");
   await d.locator("[name=pet_name]").fill(batchName);
   await d.locator("select").first().selectOption({ index: 1 });
@@ -168,6 +181,27 @@ try {
   await action("Закрыть");
   await page.getByRole("button", { name: /ChatPlace · вебхук Direct/ }).click();
   assert.equal(await d.locator("[name=secret]").isEditable(), false);
+  await action("Закрыть");
+  const adminKey = crypto.randomUUID();
+  await page.getByLabel("Пароль администратора").fill(adminKey);
+  const saved = page.waitForResponse((res) => res.url().endsWith("?r=admin"));
+  await click("Сохранить доступ");
+  assert.equal((await saved).status(), 200);
+  await page.getByRole("status").waitFor();
+  await click("Выйти");
+  await page.locator("[name=role]").selectOption("admin");
+  await page.locator("[name=password]").fill(adminKey);
+  await click("Войти");
+  await page.getByRole("heading", { name: "Заказы", exact: true }).waitFor();
+  assert.deepEqual(
+    await page
+      .locator("nav button")
+      .evaluateAll((e) => e.map((x) => x.getAttribute("aria-label"))),
+    ["Заказы", "Склад", "Контент"],
+  );
+  await nav("Контент");
+  await click("Идея");
+  assert.equal(await d.locator("[name=price]").count(), 0);
   await action("Закрыть");
   assert.deepEqual(errors, []);
   console.log("CRM mobile: lead → checkout → packing → delivery → pet passed");

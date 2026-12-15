@@ -48,10 +48,13 @@ await owner("client", {}, 403, { "X-Crm-Csrf": "wrong" });
 await owner("client", {}, 403, { Origin: "https://example.invalid" });
 const temp = newPass(),
   adminSecret = newPass();
-await owner("admin", { password: temp, enabled: true });
+await owner("admin", { password: temp, enabled: false, finance: true });
 await admin("login", { role: "admin", password: temp });
-await admin("state");
-await admin("password", { current: temp, password: adminSecret });
+assert.equal((await admin("state")).me.change, false);
+await admin("password", { current: temp, password: adminSecret }, 403);
+await owner("admin", { password: adminSecret });
+await admin("state", null, 401);
+await admin("login", { role: "admin", password: temp }, 401);
 await admin("login", { role: "admin", password: adminSecret });
 const limited = await admin("state");
 assert(
@@ -114,8 +117,14 @@ const shop = async (r, b, h = {}) => {
   assert.ok(res.ok);
   return res.json();
 };
-const utm = { utm_source: "instagram", utm_medium: "bio" };
-await shop("visit", utm);
+const visit = randomUUID().replaceAll("-", "");
+const utm = {
+  utm_source: "instagram",
+  utm_medium: "bio",
+  utm_campaign: randomUUID(),
+};
+for (const step of ["visit", "cart", "checkout", "cart", "visit"])
+  await shop("visit", { ...utm, visit, step });
 const web = await shop(
   "orders",
   {
@@ -123,6 +132,7 @@ const web = await shop(
     expectedTotal: 6990,
     customer: { ...client, pet: "Луна", pickup: "sandbox-center" },
     utm,
+    visit,
     consent: true,
   },
   { "Idempotency-Key": randomUUID() },
@@ -131,13 +141,22 @@ const after = await owner("state");
 const live = after.orders.find((x) => x.id === web.id);
 assert.equal(live.customer, customer);
 assert.equal(live.source, "bio");
+const row = after.journeys.find((j) => j.campaign === utm.utm_campaign);
+assert.deepEqual(
+  ["visits", "carts", "checkouts", "ordered", "paid"].map((k) =>
+    Number(row[k]),
+  ),
+  [1, 1, 1, 1, 0],
+);
+assert.equal(live.utm.utm_campaign, utm.utm_campaign);
+assert.equal((await admin("state")).journeys, undefined);
 assert.equal(after.clients.find((c) => c.id === customer).pets.length, 2);
 assert.ok(after.visits.some((x) => x.source === "bio"));
 await admin("fulfillment", { id: web.id, action: "cancelled", revision: 0 });
 assert.equal(await stock(), initial.catalog[1].available);
 const { operations } = await import("./operations.mjs");
 await operations({ owner, admin, customer, web });
-await owner("admin", { enabled: false });
+await owner("admin", { password: newPass() });
 await admin("state", null, 401);
 await owner("logout", {});
 await owner("state", null, 401);

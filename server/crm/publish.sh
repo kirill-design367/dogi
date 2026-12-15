@@ -33,14 +33,24 @@ mv -f "$tmp" "$crm/index.php"
 umask 077
 printf 'exec %q %q %q\n' "$php" "$src/server/backup.php" "$private/backups" > "$private/backup.sh.new"
 mv -f "$private/backup.sh.new" "$private/backup.sh"
-line='15 3 * * * /bin/bash "$HOME/.dogi/backup.sh" >> "$HOME/.dogi/backup.log" 2>&1'
+printf 'exec %q %q\n' "$php" "$src/server/crm/sync.php" > "$private/social.sh.new"
+mv -f "$private/social.sh.new" "$private/social.sh"
+backup='15 3 * * * /bin/bash "$HOME/.dogi/backup.sh" >> "$HOME/.dogi/backup.log" 2>&1'
+social='*/5 * * * * /bin/bash "$HOME/.dogi/social.sh" >/dev/null 2>&1'
 if command -v crontab >/dev/null; then
   if LC_ALL=C crontab -l > "$private/cron.list" 2>"$private/cron.error" || grep -qi 'no crontab' "$private/cron.error"; then
-    if grep -Fxq "$line" "$private/cron.list" || { printf '\n%s\n' "$line" >> "$private/cron.list" && crontab "$private/cron.list"; }; then
+    changed=0
+    for line in "$backup" "$social"; do
+      if ! grep -Fxq "$line" "$private/cron.list"; then
+        printf '\n%s\n' "$line" >> "$private/cron.list"
+        changed=1
+      fi
+    done
+    if [[ $changed == 0 ]] || crontab "$private/cron.list"; then
       touch "$private/backup.scheduled"
-      echo 'DOGI backup schedule installed'
+      echo 'DOGI backup and ChatPlace schedules installed'
       exit 0
     fi
   fi
 fi
-echo "Schedule manually: $line" >&2
+echo "Schedule manually: $backup and $social" >&2

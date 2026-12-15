@@ -121,3 +121,42 @@ foreach ([
     }
 }
 echo "Verified ChatPlace JSON, SSE and error handling.\n";
+
+require_once __DIR__ . "/../server/crm/social.php";
+$payload = socialPayload(["content"=>[["type"=>"text","text"=>'{"data":{"automations":[{"stats":{"runsCount":5}},{"stats":{"starts":2}}]}}']]]);
+check(socialCounters($payload,true) === ["starts"=>7], "ChatPlace runs");
+check(socialCounters(["summary"=>["totalViews"=>0,"likes"=>23],"items"=>[["views"=>7]]],false) === ["views"=>0,"likes"=>23], "Double counting views");
+check(socialCounters(["data"=>["views"=>["value"=>12],"reach"=>8]],false) === ["views"=>12,"reach"=>8], "ChatPlace counters");
+check(socialCounters(["items"=>[["views"=>2]],"hasMore"=>true],false) === [],"Partial results");
+[$args,$daily] = socialArguments(["properties"=>["botId"=>["type"=>"integer"],"dateFrom"=>[],"dateTo"=>[]]],"2026-12-14", fn()=>"17");
+check($daily && $args === ["botId"=>17,"dateFrom"=>"2026-12-14","dateTo"=>"2026-12-14"],"Daily request");
+check(!socialArguments([],"2026-12-14", fn()=>"17")[1], "No date filter");
+check(instagramBot(["bots"=>[["id"=>1,"type"=>"telegram"],["id"=>2,"type"=>"instagram"]]])==="2","Instagram bot selection");
+
+// Simulate an MCP server locally. The test never connects to a provider.
+function remoteJson(string $url, array $body, string $key): array
+{
+    check($url === CHATPLACE_MCP && $key === "fixture", "Unexpected target");
+    if ($body["method"] === "tools/list") {
+        return ["tools"=>[
+            ["name"=>"virale_own_insights","inputSchema"=>["properties"=>["botId"=>[], "date"=>[]]]],
+            ["name"=>"automations_list_with_stats","inputSchema"=>[]],
+        ]];
+    }
+    $args = (array)$body["params"]->arguments;
+    switch ($body["params"]->name) {
+        case "bots_list":
+            return ["structuredContent"=>["bots"=>[["id"=>"13","type"=>"Instagram"]]]];
+        case "virale_own_insights":
+            check($args === ["botId"=>"13","date"=>"2026-12-14"], "Unexpected query");
+            return ["structuredContent"=>["insights"=>["views"=>103]]];
+        case "automations_list_with_stats":
+            return ["content"=>[["text"=>'{"automations":[{"stats":{"starts":8}}]}']]];
+        default:
+            throw new RuntimeException("Unexpected tool");
+    }
+}
+[$values,$issue] = fetchSocial("fixture", "2026-12-14");
+check($issue==="" && $values["views"]["value"]===103 && $values["views"]["daily"]
+    && $values["starts"]["value"]===8 && !$values["starts"]["daily"], "Unexpected sync");
+echo "Verified ChatPlace read-only sync with fixture responses.\n";

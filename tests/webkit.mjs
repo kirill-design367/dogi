@@ -5,6 +5,9 @@ import assert from "node:assert/strict";
 const browser = await webkit.launch();
 try {
   const page = await browser.newPage({ ...devices["iPhone 13"] });
+  await page.route("**/api/index.php?r=visit", (route) =>
+    route.fulfill({ json: { ok: true } }),
+  );
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.setDefaultTimeout(16000);

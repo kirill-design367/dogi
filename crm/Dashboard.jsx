@@ -1,3 +1,4 @@
+import { Insights } from "./Insights";
 import { warehouseAlerts } from "./Operations";
 import { totals, quantity } from "./accounting";
 import React, { useState } from "react";
@@ -164,7 +165,7 @@ function Chart({ dates, orders }) {
   );
 }
 function Attention() {
-  const { go, data } = useApp();
+  const { go, data, customers } = useApp();
   const items = [
     [
       MessageCircle,
@@ -201,8 +202,10 @@ function Attention() {
   ];
   items.push([
     MessageCircle,
-    "Связаться по повторному заказу",
-    data.clients.filter((c) => c.reminder && c.reminder <= day()).length,
+    "Связаться с клиентами",
+    Object.values(customers).filter(
+      (c) => c.dueAgain || (c.reminder && c.reminder <= day()),
+    ).length,
     "people",
     "follow",
   ]);
@@ -318,7 +321,9 @@ export default function Dashboard() {
       .map((o) => o.customer),
   );
   const buyers = [...new Set(sales.map((o) => o.customer))],
-    repeat = buyers.filter((id) => seen.has(id)).length;
+    repeat = buyers.filter(
+      (id) => seen.has(id) || sales.filter((o) => o.customer === id).length > 1,
+    ).length;
   const channels = Object.entries(sources)
     .map(([id, label]) => {
       const visits = (data.visits || [])
@@ -434,6 +439,7 @@ export default function Dashboard() {
             )}
             <Attention />
           </div>
+          <Insights dates={dates} orders={orders} />
           <div className="columns">
             <section className="panel latest">
               <div className="bar">

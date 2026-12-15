@@ -9,7 +9,7 @@ export async function operations({ owner, admin, customer, web }) {
     "expense",
     "recipe",
     "connection",
-    "publication",
+    "review",
     "providerTest",
     "assistant",
   ])
@@ -20,6 +20,7 @@ export async function operations({ owner, admin, customer, web }) {
     script: "Строка\nСтрока",
     date: today,
     views: 0,
+    cents: 4321,
   });
   await save("importStats", { rows: [{ id: post.id, views: 18, likes: 3 }] });
   assert.equal(
@@ -126,10 +127,23 @@ export async function operations({ owner, admin, customer, web }) {
   const limited = await admin("state");
   assert(
     !limited.expenses &&
-      !limited.posts &&
+      limited.posts &&
+      !limited.posts.some((p) => "cents" in p) &&
+      !limited.reviews &&
       !limited.connections &&
       !limited.lots.some((x) => "cents" in x),
   );
+  const adminPost = limited.posts.find((x) => x.id == post.id);
+  await admin("publication", {
+    ...adminPost,
+    ...adminPost.stats,
+    key: randomUUID(),
+    stage: "shoot",
+    cents: 9,
+  });
+  const updated = (await state()).posts.find((x) => x.id == post.id);
+  assert.equal(updated.cents, 4321);
+  assert.equal(updated.stage, "shoot");
   const skus = ["dogi.01", "dogi.02"];
   try {
     for (const sku of skus)

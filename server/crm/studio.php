@@ -282,12 +282,6 @@ function studioWrite(string $route, array $b, int $id): int|string
 }
 function studioState(array &$result, array $me): void
 {
-    $result["reviews"] = query(
-        "SELECT r.id,r.pet_name,r.body,r.published,r.media_type,l.customer,l.order_id AS `order`,l.consent,l.asset,l.revision FROM reviews r JOIN review_links l ON r.id=l.review_id ORDER BY r.id DESC",
-    )->fetchAll();
-    if ($me["role"] !== "owner") {
-        return;
-    }
     $result["assets"] = query(
         "SELECT id,name,category,url,mime FROM library_assets WHERE category<>'review' ORDER BY id DESC",
     )->fetchAll();
@@ -297,6 +291,24 @@ function studioState(array &$result, array $me): void
             ["id" => $p["id"], "revision" => $p["revision"]] +
             unseal($p["details"]);
     }
+    $result["social"] = [];
+    foreach (query("SELECT * FROM crm_social WHERE day_msk>=DATE_SUB(CURDATE(),INTERVAL 2 YEAR) ORDER BY day_msk DESC") as $row) {
+        $result["social"][] = [
+            "day"=>$row["day_msk"], "at"=>$row["observed_at"],
+            "metrics"=>json_decode($row["metrics"],true)
+        ];
+    }
+    $result["sync"] = query("SELECT checked_at AS checked, status_text AS issue FROM crm_sync WHERE service='chatplace_api'")->fetch() ?: null;
+    $result["socialConnected"] = (bool)query("SELECT 1 FROM crm_connections WHERE service='chatplace_api'")->fetchColumn();
+    if ($me["role"] !== "owner") {
+        foreach ($result["posts"] as &$post) {
+            unset($post["cents"]);
+        }
+        return;
+    }
+    $result["reviews"] = query(
+        "SELECT r.id,r.pet_name,r.body,r.published,r.media_type,l.customer,l.order_id AS `order`,l.consent,l.asset,l.revision FROM reviews r JOIN review_links l ON r.id=l.review_id ORDER BY r.id DESC",
+    )->fetchAll();
     $result["connections"] = query(
         "SELECT service FROM crm_connections",
     )->fetchAll(PDO::FETCH_COLUMN);

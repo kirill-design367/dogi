@@ -88,7 +88,7 @@ try {
             $asset = (int) ($_GET["id"] ?? 0);
             if (
                 $me["role"] !== "owner" &&
-                !query("SELECT 1 FROM review_links WHERE asset=?", [
+                !query("SELECT 1 FROM library_assets WHERE id=? AND category<>'review'", [
                     $asset,
                 ])->fetch()
             ) {
@@ -107,7 +107,12 @@ try {
             exit();
         } elseif ($write) {
             limitRequests("crmWrite", 240);
-            if ($route === "providerTest" || $route === "assistant") {
+            if ($route === "socialSync") {
+                // Fallback when REG.RU has not yet run the scheduled job.
+                require_once __DIR__ . "/social.php";
+                syncSocial(true);
+                $out = ["ok" => true];
+            } elseif ($route === "providerTest" || $route === "assistant") {
                 if ($me["role"] !== "owner") {
                     reject(403, "Только для собственника.");
                 }

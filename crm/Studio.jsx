@@ -1,3 +1,4 @@
+import { Pulse } from "./Insights";
 import React, { useState } from "react";
 import {
   ArrowLeft,
@@ -326,11 +327,12 @@ export function Studio({ filter }) {
           {tab === "library" ? "Материал" : "Идея"}
         </Add>
       </div>
+      {(tab === "ideas" || tab === "stats") && <Pulse />}
       {tab === "ideas" && (
         <>
           <div className="bar">
             <h2>Идеи · {ideas.length}</h2>
-            {data.connections.includes("ai") && (
+            {data.connections?.includes("ai") && (
               <button className="outline" onClick={() => open("assistant")}>
                 <Sparkles />
                 Помощник
@@ -398,6 +400,10 @@ export function Reviews() {
   const { data, open, customers } = useApp();
   return (
     <section className="panel">
+      <div className="bar">
+        <h2>Отзывы на сайте</h2>
+        <Add onClick={() => open("review")}>Отзыв</Add>
+      </div>
       {!data.reviews.length && (
         <Empty>Добавьте первый отзыв с разрешения покупателя</Empty>
       )}
@@ -582,15 +588,19 @@ function PostForm({ r, Form }) {
             name="materials"
             defaultValue={r.materials}
           />
-          <Field
-            label="Бюджет производства, ₽"
-            name="price"
-            type="number"
-            min="0"
-            step=".01"
-            defaultValue={r.cents ? r.cents / 100 : ""}
-          />
-          <p>Фактические расходы вносите в «Финансы».</p>
+          {data.me.finance && (
+            <>
+              <Field
+                label="Бюджет производства, ₽"
+                name="price"
+                type="number"
+                min="0"
+                step=".01"
+                defaultValue={r.cents ? r.cents / 100 : ""}
+              />
+              <p>Фактические расходы вносите в «Финансы».</p>
+            </>
+          )}
         </div>
       </details>
       <Field
@@ -750,8 +760,8 @@ function Provider({ r, assistant, Form }) {
       {api && (
         <p>
           CRM проверит доступ к списку ботов через mcp.chatplace.io и сохранит
-          ключ в зашифрованном виде. Для передачи заявок и статистики нужен
-          отдельный вебхук Direct.
+          ключ в зашифрованном виде. Статистика обновляется каждые 5 минут. Для
+          передачи заявок нужен отдельный вебхук Direct.
         </p>
       )}
       {s === "chatplace" && (

@@ -85,3 +85,27 @@ function channel(array $utm): string
         default => "unknown",
     };
 }
+
+// Ignore delayed or duplicated events. Only checkout() can link a real order.
+function journey(mixed $token, array $utm, int $step, ?string $order = null): void
+{
+    $source = channel($utm);
+    if (is_string($token) && preg_match('/^[a-f0-9]{32}$/D', $token)) {
+        $digest = fingerprint("visit/" . $token);
+        $created = query(
+            "INSERT INTO crm_journeys VALUES (?,DATE(UTC_TIMESTAMP()+INTERVAL 3 HOUR),?,?,?)
+             ON DUPLICATE KEY UPDATE step_no=GREATEST(step_no, VALUES(step_no))",
+            [$digest, $source, $utm["utm_campaign"] ?? "", $step],
+        )->rowCount() === 1;
+        if ($order !== null) {
+            query("INSERT INTO crm_web_orders VALUES (?,?)", [$order, $digest]);
+        }
+        if (!$created) return;
+    } elseif ($order !== null || $step !== 1) {
+        return;
+    }
+    query(
+        "INSERT INTO crm_visits VALUES (DATE(UTC_TIMESTAMP()+INTERVAL 3 HOUR),?,1) ON DUPLICATE KEY UPDATE hits=hits+1",
+        [$source],
+    );
+}

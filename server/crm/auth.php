@@ -77,7 +77,7 @@ function authenticate(string $cookie, bool $write): array
         reject(401, "Войдите в CRM.");
     }
     $staff = query(
-        "SELECT u.role_id,u.must_change,u.financial,s.digest FROM crm_users u JOIN crm_sessions s USING(role_id) WHERE s.digest=? AND u.enabled=1 AND s.expires_at>UTC_TIMESTAMP()",
+        "SELECT u.role_id,u.must_change,s.digest FROM crm_users u JOIN crm_sessions s USING(role_id) WHERE s.digest=? AND u.enabled=1 AND s.expires_at>UTC_TIMESTAMP()",
         [fingerprint($token)],
     )->fetch();
     if (!$staff) {
@@ -89,9 +89,8 @@ function authenticate(string $cookie, bool $write): array
     }
     return [
         "role" => $staff["role_id"],
-        "finance" =>
-            $staff["role_id"] === "owner" || (bool) $staff["financial"],
-        "change" => (bool) $staff["must_change"],
+        "finance" => $staff["role_id"] === "owner",
+        "change" => $staff["role_id"] === "owner" && (bool) $staff["must_change"],
         "csrf" => $csrf,
         "digest" => $staff["digest"],
     ];
@@ -100,6 +99,9 @@ function staffSettings(array $me, string $route, array $in): void
 {
     $role = $me["role"];
     if ($route === "password") {
+        if ($role !== "owner") {
+            reject(403, "Пароль администратора задаёт собственник.");
+        }
         $hash = query(
             "SELECT secret_hash FROM crm_users WHERE role_id=? FOR UPDATE",
             [$role],
@@ -121,23 +123,11 @@ function staffSettings(array $me, string $route, array $in): void
         if ($role !== "owner") {
             reject(403, "Только для собственника.");
         }
-        $enabled = ($in["enabled"] ?? null) === true ? 1 : 0;
-        $finance = ($in["finance"] ?? null) === true ? 1 : 0;
-        if (!empty($in["password"])) {
-            query(
-                "INSERT INTO crm_users(role_id,secret_hash) VALUES ('admin',?) ON DUPLICATE KEY UPDATE secret_hash=VALUES(secret_hash),must_change=1",
-                [passwordDigest($in)],
-            );
-        } elseif (
-            !query(
-                "SELECT 1 FROM crm_users WHERE role_id='admin'",
-            )->fetchColumn()
-        ) {
-            reject(422, "Задайте временный пароль.");
-        }
         query(
-            "UPDATE crm_users SET enabled=?,financial=? WHERE role_id='admin'",
-            [$enabled, $finance],
+            "INSERT INTO crm_users(role_id,secret_hash,enabled,must_change,financial)
+             VALUES ('admin',?,1,0,0) ON DUPLICATE KEY UPDATE
+             secret_hash=VALUES(secret_hash),enabled=1,must_change=0,financial=0",
+            [passwordDigest($in)],
         );
         query("DELETE FROM crm_sessions WHERE role_id='admin'");
     }

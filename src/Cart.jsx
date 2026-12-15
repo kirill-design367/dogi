@@ -9,6 +9,7 @@ import {
   readStorage,
   save,
 } from "./ui";
+import { trackStep } from "./journey";
 const statuses = {
   pending: "Ожидает тестовой оплаты",
   test_paid: "Тестовая оплата подтверждена",
@@ -124,7 +125,7 @@ export default function Cart({
         key = retry.current.key;
       }
       const o = await api("orders", {
-        body: data,
+        body: { ...data, visit: trackStep("checkout") },
         headers: { "Idempotency-Key": key },
       });
       remember(o);
@@ -146,6 +147,7 @@ export default function Cart({
     });
   }
   const move = (s) => {
+    if (s === "checkout") trackStep("checkout");
     setStep(s);
     setError("");
   };

@@ -1,3 +1,4 @@
+import { segments } from "./customers";
 import React, { createContext, useContext } from "react";
 import { ChevronRight, Package, UserRound } from "lucide-react";
 export const Context = createContext(null),
@@ -130,6 +131,10 @@ export function PersonRow({ c }) {
       <span className="grow">
         <strong>{c.name}</strong>
         <small>{c.phone || c.email || c.instagram || c.telegram}</small>
+        <small>
+          {segments[c.segment]} · покупок {c.sales}
+          {c.dueAgain && " · Пора предложить повтор"}
+        </small>
         {c.reminder && <small>Связаться · {c.reminder}</small>}
       </span>
       <span className="end">

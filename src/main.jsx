@@ -16,6 +16,7 @@ import initial from "../database/catalog.json";
 import "./style.css";
 import "./chapters.css";
 import Cart from "./Cart";
+import { startVisit, trackStep } from "./journey";
 const links = [
   ["inside", "Что внутри"],
   ["about", "Мир DOGI"],
@@ -57,17 +58,7 @@ function recordVisit() {
             ? "search"
             : "unknown";
   }
-  const last = readStorage("sessionStorage", "dogi.visit", null);
-  const fresh = !last || Date.now() - last.time > 1800000;
-  if (!utm.utm_source && !fresh) return;
-  if (!utm.utm_source) utm.utm_source = ref ? "unknown" : "direct";
-  save("sessionStorage", "dogi.utm", utm);
-  const key = JSON.stringify(utm);
-  if (!fresh && last.key === key) return;
-  save("sessionStorage", "dogi.visit", { time: Date.now(), key });
-  api("visit", {
-    body: { utm_source: utm.utm_source, utm_medium: utm.utm_medium },
-  }).catch(() => {});
+  startVisit(utm, ref ? "unknown" : "direct");
 }
 function activeProduct() {
   const h = location.hash.slice(1);
@@ -130,6 +121,7 @@ function App() {
   function add(id, quantity = 1) {
     const avail = products.find((p) => p.id === id)?.available ?? 10;
     if (!avail) return;
+    trackStep("cart");
     update(id, Math.min((cart[id] || 0) + quantity, avail));
     setPanel("bag");
   }
@@ -162,7 +154,10 @@ function App() {
           <div className="header-actions">
             <AnimatedButton
               className="cart-button"
-              onClick={() => setPanel("bag")}
+              onClick={() => {
+                if (count) trackStep("cart");
+                setPanel("bag");
+              }}
             >
               <Icon name="bag" size={18} />
               <span>Корзина</span>

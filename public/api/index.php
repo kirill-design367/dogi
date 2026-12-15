@@ -36,14 +36,15 @@ try {
         $out = catalog();
     } elseif ($route === "visit" && $method === "POST") {
         limitRequests("visit", 100);
-        $source = channel([
+        $step = array_search($body["step"] ?? "visit", ["visit", "cart", "checkout"], true);
+        if ($step === false) reject(422, "Неизвестный этап.");
+        db()->beginTransaction();
+        journey($body["visit"] ?? null, [
             "utm_source" => field($body, "utm_source", 160, true),
             "utm_medium" => field($body, "utm_medium", 160, true),
-        ]);
-        query(
-            "INSERT INTO crm_visits VALUES (DATE(UTC_TIMESTAMP()+INTERVAL 3 HOUR),?,1) ON DUPLICATE KEY UPDATE hits=hits+1",
-            [$source],
-        );
+            "utm_campaign" => field($body, "utm_campaign", 160, true),
+        ], $step + 1);
+        db()->commit();
         $out = ["ok" => true];
     } elseif ($route === "reviewMedia" && $method === "GET") {
         require dirname(__DIR__, 2) . "/server/media.php";

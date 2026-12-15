@@ -368,6 +368,9 @@ function checkout(array $in, ?array $staff = null): array
             $id,
             json_encode((object) $utm),
         ]);
+        if (!$staff) {
+            journey($in["visit"] ?? null, $utm, 4, $id);
+        }
         $lead = $staff["lead"] ?? null;
         if (
             $lead &&
